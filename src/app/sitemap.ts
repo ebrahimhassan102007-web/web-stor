@@ -1,5 +1,9 @@
 import type { MetadataRoute } from "next";
 
+// APP_ORIGIN is a runtime deployment setting, not a build-time constant.
+// Static prerendering without secrets would bake relative URLs into the sitemap.
+export const dynamic = "force-dynamic";
+
 const PUBLIC_PATHS = [
   "/",
   "/products",

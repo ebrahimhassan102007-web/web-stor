@@ -2,7 +2,7 @@ import "server-only";
 import { db, categories, products, orders } from "@/lib/db";
 import type { Category, Product } from "@/lib/db/schema";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/db/seed-data";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { productQuerySchema, slugSchema, orderNumberSchema } from "@/lib/validation";
 
 /**
@@ -98,6 +98,10 @@ const PREVIEW_ONLY_PRODUCT_SLUGS = new Set([
 async function getPreviewOnlyRows(existingSlugs: string[] = []) {
 
   const existing = new Set(existingSlugs);
+  // Never resurrect an unpublished real listing as a synthetic showcase item.
+  const existingRows = await db.select({ slug: products.slug }).from(products)
+    .where(inArray(products.slug, Array.from(PREVIEW_ONLY_PRODUCT_SLUGS)));
+  for (const row of existingRows) existing.add(row.slug);
   const categoriesInDb = await db.select().from(categories);
   return previewProducts
     .filter((product) => PREVIEW_ONLY_PRODUCT_SLUGS.has(product.slug) && !existing.has(product.slug))
@@ -207,7 +211,7 @@ export async function getCategoriesWithCounts() {
         productCount: sql<number>`count(${products.id})::int`,
       })
       .from(categories)
-      .leftJoin(products, eq(products.categoryId, categories.id))
+      .leftJoin(products, and(eq(products.categoryId, categories.id), eq(products.isActive, true)))
       .groupBy(categories.id)
       .orderBy(asc(categories.id));
     return rows.length ? rows : getPreviewCategoriesWithCounts();
@@ -225,7 +229,7 @@ export async function getFeaturedProducts(limit = 8) {
     const existing = await db
       .select()
       .from(products)
-      .where(eq(products.featured, true))
+      .where(and(eq(products.featured, true), eq(products.isActive, true)))
       .orderBy(desc(products.rating))
       .limit(limit);
     if (existing.length === 0 && !(await hasDatabaseProducts())) return preview();
@@ -261,7 +265,7 @@ export async function getFilteredProducts(rawFilters: ProductFilters) {
   if (!hasDatabase()) return getPreviewFilteredProducts(q, category, sort);
 
   try {
-  const conditions = [];
+  const conditions: (SQL | undefined)[] = [eq(products.isActive, true)];
   if (q) {
     // ilike is parameterized; escape LIKE wildcards in user input.
     const escaped = q.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -389,7 +393,7 @@ export async function getProductBySlug(rawSlug: string) {
       })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
-      .where(eq(products.slug, parsed.data))
+      .where(and(eq(products.slug, parsed.data), eq(products.isActive, true)))
       .limit(1);
 
     if (row) return row;
@@ -413,7 +417,7 @@ export async function getRelatedProducts(categoryId: number, excludeId: number, 
     const rows = await db
       .select()
       .from(products)
-      .where(and(eq(products.categoryId, categoryId), sql`${products.id} <> ${excludeId}`))
+      .where(and(eq(products.categoryId, categoryId), eq(products.isActive, true), sql`${products.id} <> ${excludeId}`))
       .orderBy(desc(products.rating))
       .limit(limit);
     if (rows.length > 0 || (await hasDatabaseProducts())) return rows;

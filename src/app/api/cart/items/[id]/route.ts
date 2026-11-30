@@ -51,8 +51,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       const [line] = await tx.select({ id: cartItems.id, productId: cartItems.productId }).from(cartItems)
         .where(and(eq(cartItems.id, idParsed.data), eq(cartItems.cartId, cartId))).for("update").limit(1);
       if (!line) return false;
-      const [product] = await tx.select({ stock: products.stock }).from(products).where(eq(products.id, line.productId)).for("update").limit(1);
-      if (!product) return false;
+      const [product] = await tx.select({ stock: products.stock, isActive: products.isActive }).from(products).where(eq(products.id, line.productId)).for("update").limit(1);
+      // Allow removing an unpublished item, but not changing its quantity.
+      if (!product || (!product.isActive && parsed.data.quantity > 0)) return false;
       const quantity = Math.min(parsed.data.quantity, product.stock);
       if (quantity <= 0) await tx.delete(cartItems).where(and(eq(cartItems.id, line.id), eq(cartItems.cartId, cartId)));
       else await tx.update(cartItems).set({ quantity }).where(and(eq(cartItems.id, line.id), eq(cartItems.cartId, cartId)));

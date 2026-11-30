@@ -41,13 +41,13 @@ export async function addToCartLine<TQueryResult extends PgQueryResultHKT>(
     if (!cart) return { error: "missing" };
 
     const [product] = await tx
-      .select({ id: products.id, stock: products.stock, inputType: products.inputType })
+      .select({ id: products.id, stock: products.stock, isActive: products.isActive, inputType: products.inputType })
       .from(products)
       .where(eq(products.id, input.productId))
       .for("update")
       .limit(1);
 
-    if (!product) return { error: "missing" };
+    if (!product || !product.isActive) return { error: "missing" };
     if (product.stock <= 0) return { error: "out-of-stock" };
     const target = validateFulfillmentTarget(product.inputType, input.inputValue);
     if (!target.ok) return { error: "invalid-target" };

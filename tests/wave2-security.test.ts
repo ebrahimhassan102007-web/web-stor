@@ -11,7 +11,8 @@ test("signed double-submit CSRF rejects missing, forged and mismatched values", 
   assert.equal(verifyDoubleSubmitCsrf(undefined, token, key), false);
   assert.equal(verifyDoubleSubmitCsrf(token, null, key), false);
   assert.equal(verifyDoubleSubmitCsrf(token, `${token}x`, key), false);
-  assert.equal(verifyDoubleSubmitCsrf(`${token.slice(0, -1)}0`, token, key), false);
+  const altered = `${token.slice(0, -1)}${token.endsWith("0") ? "1" : "0"}`;
+  assert.equal(verifyDoubleSubmitCsrf(altered, token, key), false);
   assert.equal(verifyDoubleSubmitCsrf(token, token, key), true);
   assert.equal(isValidCsrfToken(token, `${key}-wrong`), false);
 });

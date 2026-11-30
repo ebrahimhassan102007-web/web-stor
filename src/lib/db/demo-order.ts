@@ -97,13 +97,14 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
           nameAr: products.nameAr,
           priceCents: products.priceCents,
           stock: products.stock,
+          isActive: products.isActive,
           inputType: products.inputType,
         })
         .from(products)
         .where(eq(products.id, cartLine.productId))
         .for("update")
         .limit(1);
-      if (!product || cartLine.quantity > product.stock) {
+      if (!product || !product.isActive || cartLine.quantity > product.stock) {
         return { status: "insufficient-stock", productName: product?.name ?? "" };
       }
       const target = validateFulfillmentTarget(product.inputType, cartLine.inputValue);
