@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, products } from "@/lib/db";
 import { addToCartLine } from "@/lib/db/cart-operations";
 import { getOrCreateCartId } from "@/lib/security/session";
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     const [candidate] = await db
       .select({ id: products.id })
       .from(products)
-      .where(eq(products.id, productId))
+      .where(and(eq(products.id, productId), eq(products.isActive, true)))
       .limit(1);
     if (!candidate) return jsonError("PRODUCT_NOT_FOUND", 404);
 

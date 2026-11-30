@@ -129,7 +129,12 @@ test("S-28: the Node runtime is pinned to the major CI uses", () => {
 /* 3. A build never touches PostgreSQL                                 */
 /* ------------------------------------------------------------------ */
 
-test("S-28: statically prerendered routes import no database code", () => {
+test("sitemap reads its origin at runtime instead of baking in build-time relative URLs", () => {
+  assert.match(source("src/app/sitemap.ts"), /export const dynamic = "force-dynamic"/);
+  assert.match(source("src/app/sitemap.ts"), /process\.env\.APP_ORIGIN/);
+});
+
+test("S-28: metadata routes import no database code", () => {
   for (const route of ["src/app/sitemap.ts", "src/app/robots.ts", "src/app/manifest.ts"]) {
     const file = source(route);
     assert.doesNotMatch(file, /from "@\/lib\/db|from "\.\.\/lib\/db|from "\.\.\/\.\.\/lib\/db/, `${route} must stay DB-free`);
