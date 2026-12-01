@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "verify:deployment": "node --conditions=react-server --import tsx scripts/verify-deployment.ts",
     "scan:headers": "node scripts/scan-headers.mjs",
     "ops": "tsx scripts/owner-ops.ts"
   },

@@ -1,4 +1,3 @@
-import type { NextRequest } from "next/server";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { jsonOk } from "@/lib/http";
@@ -19,7 +18,7 @@ export const dynamic = "force-dynamic";
  * (`ENOTFOUND`, `ECONNREFUSED`, `28P01`, …). Operators read the detail from
  * the function logs, never from this endpoint.
  */
-export async function GET(_req: NextRequest) {
+export async function GET() {
   const startedAt = Date.now();
   let database: "ok" | "unavailable" = "ok";
   let code: string | null = null;
