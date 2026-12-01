@@ -73,15 +73,17 @@ export function trustedClientIp(
   if (!trustProxyHeaders) return null;
   const forwarded = request.headers.get("x-forwarded-for");
   if (!forwarded) return null;
-  const entries = forwarded
-    .split(",")
-    .map((part) => normalizeIp(part))
-    .filter((part): part is string => part !== null);
+  // Positions must stay aligned: dropping a malformed entry before counting
+  // from the right would shift the trusted slot onto a client-supplied hop,
+  // letting `X-Forwarded-For: 1.2.3.4, garbage` masquerade as `1.2.3.4`.
+  const entries = forwarded.split(",").slice(0, 64);
   if (entries.length === 0) return null;
   // Entries to the left of our trusted hops may be spoofed by the client.
   // With N trusted hops, the rightmost N-1 entries are our own proxies and
   // the entry just left of them is the real client. If the chain is shorter
   // than the configured hops, fall back to the leftmost entry we have.
   const index = Math.max(0, entries.length - hops);
-  return entries[index];
+  // A trusted position that does not hold an IP literal means the chain was
+  // rewritten: refuse to guess instead of reading an attacker-written value.
+  return normalizeIp(entries[index]);
 }

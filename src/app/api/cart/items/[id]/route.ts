@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { db, cartItems, carts, products } from "@/lib/db";
 import { getExistingCartId } from "@/lib/security/session";
 import { guardMutatingRequest, noteRejectedBody } from "@/lib/security/request-guard";
@@ -8,6 +8,7 @@ import { readJsonBody, JSON_BODY_STATUS } from "@/lib/security/read-json";
 import { updateCartItemSchema, cartItemIdSchema } from "@/lib/validation";
 import { getCartSummary } from "@/lib/cart";
 import { jsonOk, jsonError, handleUnexpected } from "@/lib/http";
+import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -51,9 +52,20 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       const [line] = await tx.select({ id: cartItems.id, productId: cartItems.productId }).from(cartItems)
         .where(and(eq(cartItems.id, idParsed.data), eq(cartItems.cartId, cartId))).for("update").limit(1);
       if (!line) return false;
-      const [product] = await tx.select({ stock: products.stock }).from(products).where(eq(products.id, line.productId)).for("update").limit(1);
+      const [product] = await tx
+        .select({
+          stock: products.stock,
+          publiclyListable: sql<boolean>`${PUBLIC_PRODUCT_VISIBILITY}`,
+        })
+        .from(products)
+        .where(eq(products.id, line.productId))
+        .for("update")
+        .limit(1);
       if (!product) return false;
-      const quantity = Math.min(parsed.data.quantity, product.stock);
+      // A listing that left the storefront has no purchasable quantity left:
+      // the line is dropped rather than clamped to a stale stock number.
+      const availableStock = product.publiclyListable ? product.stock : 0;
+      const quantity = Math.min(parsed.data.quantity, availableStock);
       if (quantity <= 0) await tx.delete(cartItems).where(and(eq(cartItems.id, line.id), eq(cartItems.cartId, cartId)));
       else await tx.update(cartItems).set({ quantity }).where(and(eq(cartItems.id, line.id), eq(cartItems.cartId, cartId)));
       return true;

@@ -9,7 +9,7 @@ import { readAuthJson } from "@/lib/security/auth-http";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { isEmailDeliveryConfigured } from "@/lib/security/email";
 import { safeReturnPath, verifyPassword } from "@/lib/security/auth-core";
-import { createAccountSession } from "@/lib/security/account-session";
+import { createAccountSession, sessionUserAgent } from "@/lib/security/account-session";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
 import { issueEmailVerification } from "@/lib/security/email-verification";
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       await startTwoFactorChallenge(user.id, "email", safeReturnPath(parsed.data.returnTo));
       return jsonOk({ twoFactorRequired: true });
     }
-    await createAccountSession(user.id);
+    await createAccountSession(user.id, sessionUserAgent(request));
     await recordSecurityEvent("login_success", user.id);
     return jsonOk({ authenticated: true });
   } catch {

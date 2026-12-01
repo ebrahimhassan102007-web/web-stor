@@ -7,10 +7,10 @@ import { recordSecurityEvent } from "@/lib/security/audit-log";
 import { readAuthJson } from "@/lib/security/auth-http";
 import { db } from "@/lib/db";
 import { createOrderDisputeInTransaction, orderDisputeSchema } from "@/lib/marketplace/disputes";
+import { orderIdSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ orderId: string }> };
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Buyer order dispute (S-26).
@@ -24,18 +24,19 @@ export async function POST(request: NextRequest, context: Context) {
   const guard = await guardMutatingRequest(request);
   if (guard) return guard;
 
-  const user = await getCurrentAccountUser();
-  if (!user) return jsonError("AUTH_REQUIRED", 401);
-
   const { orderId } = await context.params;
-  if (!UUID_RE.test(orderId)) return jsonError("ORDER_NOT_FOUND", 404);
-
-  const body = await readAuthJson(request);
-  if (!body.ok) return jsonError("INVALID_BODY", 400);
-  const parsed = orderDisputeSchema.safeParse(body.value);
-  if (!parsed.success) return jsonError("INVALID_INPUT", 400);
+  const id = orderIdSchema.safeParse(orderId);
+  if (!id.success) return jsonError("ORDER_NOT_FOUND", 404);
 
   try {
+    const user = await getCurrentAccountUser();
+    if (!user) return jsonError("AUTH_REQUIRED", 401);
+
+    const body = await readAuthJson(request);
+    if (!body.ok) return jsonError("INVALID_BODY", 400);
+    const parsed = orderDisputeSchema.safeParse(body.value);
+    if (!parsed.success) return jsonError("INVALID_INPUT", 400);
+
     if (
       !(await enforceAuthRateLimit(request, "order-dispute", user.email, {
         windowMs: 60 * 60 * 1000,
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest, context: Context) {
 
     const outcome = await db.transaction((tx) =>
       createOrderDisputeInTransaction(tx, {
-        orderId,
+        orderId: id.data,
         userId: user.id,
         reason: parsed.data.reason,
         details: parsed.data.details ?? "",

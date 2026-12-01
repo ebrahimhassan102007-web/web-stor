@@ -131,6 +131,7 @@ test(
         "0008_wallet_ledger_and_promos",
         "0009_security_threat_shield",
         "0010_marketplace_sellers_disputes_and_vault_v2",
+        "0011_rls_and_privilege_hardening",
       ]);
 
       const upgradedClient = new Client({ connectionString: legacyUrl });

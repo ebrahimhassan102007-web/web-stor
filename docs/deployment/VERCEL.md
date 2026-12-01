@@ -193,3 +193,62 @@ worth checking:
   override or a stray `NPM_CONFIG_PRODUCTION=true` cannot strip the build tooling.
 - `engines.node = "22.x"` pins the build image to the same Node major as CI.
 - `tests/vercel-deployment.test.ts` locks all of the above.
+
+---
+
+## 5. Preview deployments: `Resource provisioning failed` (open item)
+
+### Confirmed cause
+
+Every Preview deployment since the legacy Neon store was orphaned fails in about
+one second with `errorCode: BUILD_FAILED`, `errorMessage: "Resource provisioning
+failed"`. A one-second failure is returned **before** the build container runs, so
+it is provisioning of an attached resource, not the code.
+
+The project still carries the **14 `integration-store-secret` variables** minted by
+the old Neon integration (`store_Gc03p780Y1DbDm3R`, integration
+`oac_3sK3gnG06emjIEVL09jjntDD`, product `iap_SYm1SIDap0OBqOvV`). Their keys are the
+standard Neon set — `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_DATABASE`,
+`PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGSSLMODE`,
+`DATABASE_URL`* — and **each one still targets `preview` as well as `production`**.
+Because they target Preview, Vercel tries to provision that store for every Preview
+build and rejects the deployment when it cannot.
+
+\* `DATABASE_URL` (`S6njKnImFD4gPpeU`) is Production-scoped; the Preview database
+is the separate, manually managed `SZnwV4b4UMZ89Tz7`. The two must not be merged.
+
+### Why it is not fixed from this repository
+
+Those variables belong to the integration, not to the application:
+
+- their values are secret and must not be read or re-created by hand;
+- deleting one removes it from **Production** as well, which would take the live
+  database URL with it;
+- re-scoping a target is an integration operation, not an application change.
+
+It is therefore a **dashboard step**, deliberately left to the owner of the Vercel
+account. It is recorded here with the exact IDs so it takes one minute.
+
+### The step (Vercel dashboard, Preview only — leave Production untouched)
+
+1. **Project `web-stor` → Settings → Environment Variables.**
+2. Filter by **Preview**. For every variable whose *Source* is the Neon integration
+   (`integration-store-secret`), use **Edit → untick `Preview` → Save**, keeping
+   `Production` ticked. Variables already confirmed on this project:
+   `POSTGRES_HOST` `ESWmSbVRnXXoIeQJ`, `POSTGRES_PASSWORD` `Bk659ktOWTY88Dia`,
+   `PGUSER` `zisNtyK5ipM1qTuR`, `PGHOST` `rIWUbGZmfr1iT0AX`,
+   `PGDATABASE` `btdjhuFa4OnmTnEH`, `PGHOST_UNPOOLED` `FTEKkOCeVTuIzHBS`,
+   `POSTGRES_URL_NON_POOLING` `dEOtUsQaT6sGGh6i`,
+   `PGPASSWORD` `Z3PlAYOB3s4D4ScC`.
+3. Alternatively **Settings → Integrations → Neon → Manage → Uninstall/Disconnect**
+   and then re-scope the remaining variables; the Preview database is already
+   provided by `DATABASE_URL` (`SZnwV4b4UMZ89Tz7`) and needs nothing from Neon.
+4. **Project → Settings → General → Node.js Version**: set **22.x** to match
+   `engines.node` in `package.json` and CI. The dashboard currently pins `24.x`,
+   which runs the build on a different major than every test.
+5. Redeploy the branch with *Clear build cache* and confirm the deployment reaches
+   `READY` in 20–40 s.
+
+Until step 2 is done, a green Preview is impossible for any branch, no matter what
+the code does — the environment, not the repository, is what fails.

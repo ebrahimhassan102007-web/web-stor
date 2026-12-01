@@ -118,3 +118,37 @@ export const orderNumberSchema = z
   .max(32)
   // EV- is current (E-Vora); WS- kept for pre-rebrand orders.
   .regex(/^(EV|WS)-[A-Z0-9-]+$/);
+
+/**
+ * Canonical order id: an RFC 4122 UUID in the standard five-group shape
+ * (`8-4-4-4-12`). Earlier code compared against a four-group pattern, which
+ * rejected every real id; the groups are spelled out here so the width is
+ * unambiguous.
+ */
+export const orderIdSchema = z
+  .string()
+  .trim()
+  .length(36)
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    "Invalid order id",
+  );
+
+/**
+ * An order can be addressed either by its database id (UUID) or by the
+ * reference the buyer actually sees (`EV-…`, printed on the receipt and used
+ * by `/checkout/success?order=…`). The two shapes are disjoint, so one lookup
+ * accepts either without ambiguity — and the caller still scopes the query to
+ * the signed-in owner.
+ */
+export type OrderReference =
+  | { kind: "id"; value: string }
+  | { kind: "number"; value: string };
+
+export function parseOrderReference(raw: string): OrderReference | null {
+  const id = orderIdSchema.safeParse(raw);
+  if (id.success) return { kind: "id", value: id.data };
+  const number = orderNumberSchema.safeParse(raw);
+  if (number.success) return { kind: "number", value: number.data };
+  return null;
+}

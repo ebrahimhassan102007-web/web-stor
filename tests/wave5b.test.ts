@@ -245,8 +245,14 @@ test("S-26: customer registration stays a zero-extra-field one-step signup", () 
   // The existing Playwright selectors keep posting exactly this shape.
   const source = SOURCE("src/app/api/auth/email/register/route.ts");
   assert.match(source, /accountType === "merchant"/);
-  assert.match(source, /createSellerApplication/);
+  // The account + pending seller profile are created inside one transactional
+  // claim (`security/registration.ts`) so an unverified row can be re-claimed
+  // by the mailbox owner; the route must route merchant signups through it.
+  assert.match(source, /registerEmailAccount/);
   assert.match(source, /guardMutatingRequest/);
+  const registration = SOURCE("src/lib/security/registration.ts");
+  assert.match(registration, /createSellerApplication/);
+  assert.match(registration, /status: "pending"|source: "signup"/);
 });
 
 test("S-26: merchant signup requires store details and a normalized slug", () => {

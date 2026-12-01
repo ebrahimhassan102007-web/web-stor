@@ -70,6 +70,14 @@ export const RESERVED_STORE_SLUGS = new Set([
   "static",
 ]);
 
+/**
+ * True when a (raw or already-normalized) slug is platform-reserved.
+ * Normalization happens first so `E-Vora`, ` e_vora ` and `evora` all fail.
+ */
+export function isReservedStoreSlug(raw: string): boolean {
+  return RESERVED_STORE_SLUGS.has(normalizeStoreSlug(raw));
+}
+
 export const storePhoneSchema = cleanText(6, 32).pipe(z.string().regex(/^[+0-9][0-9 ()-]{5,31}$/, "Invalid phone number"));
 
 export const countrySchema = z

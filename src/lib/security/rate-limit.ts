@@ -1,8 +1,9 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db, authRateLimits } from "@/lib/db";
 import { clientKeyFrom } from "@/lib/security/client-ip";
+import { getAuthSecret } from "@/lib/security/auth-core";
 
 /**
  * Rate limiting for cart/checkout (S-02/S-12).
@@ -44,8 +45,19 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
   return true;
 }
 
+/**
+ * Keyed digest of a rate-limit bucket.
+ *
+ * The input is a client IP (a value with only ~2^32 candidates), so a plain
+ * SHA-256 would be a rainbow-table lookup away from the raw address for anyone
+ * who can read `auth_rate_limits`. HMAC with `AUTH_SECRET` makes the stored key
+ * useless without the deployment secret, and rotating the secret simply
+ * invalidates old buckets — they are operational data, not identity.
+ */
 function bucketHash(scope: string, key: string): string {
-  return createHash("sha256").update(`evora-rate\0${scope}\0${key}`).digest("hex");
+  return createHmac("sha256", getAuthSecret())
+    .update(`evora-rate\0${scope}\0${key}`)
+    .digest("hex");
 }
 
 async function takeDbBucket(keyHash: string, limit: number, windowMs: number): Promise<boolean> {

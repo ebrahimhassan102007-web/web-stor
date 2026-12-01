@@ -6,6 +6,7 @@ import { readAuthJson } from "@/lib/security/auth-http";
 import { normalizeSecurityInput, normalizeVerificationDigits } from "@/lib/security/digits";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { safeReturnPath } from "@/lib/security/auth-core";
+import { sessionUserAgent } from "@/lib/security/account-session";
 import { verifyPendingTwoFactor } from "@/lib/security/two-factor";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
 
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return jsonError("INVALID_INPUT", 400);
   try {
     if (!(await enforceAuthRateLimit(request, "two-factor-verify", undefined, { windowMs: 10 * 60 * 1000, ipLimit: 12 }))) return jsonError("RATE_LIMITED", 429);
-    const result = await verifyPendingTwoFactor(parsed.data.code);
+    const result = await verifyPendingTwoFactor(parsed.data.code, sessionUserAgent(request));
     if (!result) return jsonError("TWO_FACTOR_INVALID", 401);
     await recordSecurityEvent("two_factor_login", result.userId, result.authMethod);
     return jsonOk({ authenticated: true, redirectTo: safeReturnPath(result.returnTo) });

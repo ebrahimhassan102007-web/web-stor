@@ -5,9 +5,10 @@ import { emailVerificationSchema } from "@/lib/security/auth-validation";
 import { readAuthJson } from "@/lib/security/auth-http";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { consumeEmailVerification } from "@/lib/security/email-verification";
-import { createAccountSession } from "@/lib/security/account-session";
+import { createAccountSession, sessionUserAgent } from "@/lib/security/account-session";
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
 import { safeReturnPath } from "@/lib/security/auth-core";
+import { recordSecurityEvent } from "@/lib/security/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -38,11 +39,13 @@ export async function POST(request: NextRequest) {
     if (result.status === "locked") return jsonError("CODE_LOCKED", 429);
     if (result.status !== "verified") return jsonError("CODE_INVALID", 400);
 
+    await recordSecurityEvent("email_verified", result.userId);
+
     if (await isTwoFactorEnabled(result.userId)) {
       await startTwoFactorChallenge(result.userId, "email", safeReturnPath(parsed.data.returnTo));
       return jsonOk({ twoFactorRequired: true });
     }
-    await createAccountSession(result.userId);
+    await createAccountSession(result.userId, sessionUserAgent(request));
     return jsonOk({ authenticated: true });
   } catch {
     console.error("[auth:verify] request could not be completed");
