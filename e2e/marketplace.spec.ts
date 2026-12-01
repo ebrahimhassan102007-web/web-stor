@@ -49,11 +49,15 @@ test.describe("Marketplace UX/UI Redesign — Responsive & Interactive Verificat
     await expect(dialog).toBeHidden();
   });
 
-  test("Arabic RTL and Light/Dark theme switch cleanly without overflow", async ({ page }) => {
+  test("Arabic RTL and Light/Dark theme switch cleanly without overflow", async ({
+    page,
+    baseURL,
+  }) => {
+    const cookieUrl = baseURL ?? "http://localhost:3100";
     await page.setViewportSize({ width: 390, height: 844 });
     await page.context().addCookies([
-      { name: "evora_locale", value: "ar", domain: "127.0.0.1", path: "/" },
-      { name: "evora_theme", value: "light", domain: "127.0.0.1", path: "/" },
+      { name: "evora_locale", value: "ar", url: cookieUrl },
+      { name: "evora_theme", value: "light", url: cookieUrl },
     ]);
 
     await page.goto("/");
