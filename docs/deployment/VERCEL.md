@@ -252,3 +252,44 @@ account. It is recorded here with the exact IDs so it takes one minute.
 
 Until step 2 is done, a green Preview is impossible for any branch, no matter what
 the code does — the environment, not the repository, is what fails.
+
+## Working Preview environment (`web-stor-preview`)
+
+The Preview pipeline above is blocked by the Neon integration on project
+`web-stor`. A second, clean project now exists next to it and does not touch
+Production:
+
+| | |
+| --- | --- |
+| Project | `web-stor-preview` — `prj_qNhqJ0LkrOSvtRAAfpU43hUlpZ9C` |
+| URL | https://web-stor-preview.vercel.app |
+| Git | same repository, Production Branch `main`, Preview Branch `arena/35704321-web-stor` |
+| Database | Supabase project `web-stor-preview` (`twtdrdogzwaptbsdenst`), migrations `0000`–`0011` applied, catalogue seeded |
+| Integrations | none — no Neon store is attached, so nothing can fail to provision |
+| Build | `npm run verify:deployment && npm run build` |
+| Install | `npm ci --include=dev`, Node 22.x (`engines.node`) |
+
+`DATABASE_URL` is a Supavisor pooler URL (`aws-0-us-east-1.pooler.supabase.com:6543`),
+which stays stable when Supabase rotates the direct IPv6 host. Migrations are
+**not** run by the build; they are an explicit operator step
+(`npm run db:migrate`), so a deploy can never mutate the schema.
+
+### `npm run verify:deployment`
+
+A deployment can report `READY` and still return 500 on every page: every
+storefront page is `force-dynamic`, so `next build` never opens a database
+connection, and nothing observes a bad `DATABASE_URL` until a human opens the
+URL. `scripts/verify-deployment.ts` runs the homepage's actual data path —
+`validateEnv()`, a connection check, catalogue counts, then
+`getCategoriesWithCounts()`, `getMarketplaceHomeSections()` and
+`getActivePublicPromos()` — from the deployment's own region and credentials,
+prints counts and booleans only, and exits non-zero when any of it is unhealthy.
+
+Because it runs in front of `next build`, a deployment with an unreachable or
+empty database now fails loudly at build time instead of serving a 500.
+`GET /api/health` answers the same question at runtime for anyone with the URL.
+
+```bash
+npm run verify:deployment                       # against $DATABASE_URL
+npm run verify:deployment -- --allow-empty-catalog
+```
