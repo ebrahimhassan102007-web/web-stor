@@ -64,22 +64,48 @@ function errorCodes(error: unknown): string[] {
   return [...new Set(codes)];
 }
 
+/**
+ * Every message reachable through `cause` and `errors`, scrubbed.
+ *
+ * The driver hides the interesting text one or two levels down (`cause`), so a
+ * code alone cannot tell "this pooler has no such tenant" from "the password is
+ * wrong" — both surface as XX000. The messages name no secret, and anything that
+ * looks like a connection string or the configured password is removed anyway.
+ */
+function errorText(error: unknown, limit = 200): string {
+  const parts: string[] = [];
+  const visited = new Set<object>();
+
+  const walk = (current: unknown) => {
+    if (!current || typeof current !== "object" || visited.has(current)) return;
+    visited.add(current);
+    const node = current as { message?: unknown; errors?: unknown[]; cause?: unknown };
+    if (typeof node.message === "string" && node.message.length > 0) parts.push(node.message);
+    if (Array.isArray(node.errors)) node.errors.forEach(walk);
+    walk(node.cause);
+  };
+
+  walk(error);
+
+  const secret = process.env.DATABASE_URL ?? "";
+  let text = [...new Set(parts)].join(" | ");
+  if (secret) text = text.split(secret).join("<database-url>");
+  text = text.replace(/[a-z]+:\/\/[^\s@]*@/gi, "<url>@");
+  return text.slice(0, limit);
+}
+
 /** A coarse label for an error, so a failure is diagnosable without leaking it. */
 function classify(error: unknown): string {
-  const candidate = error as { code?: unknown; message?: unknown; name?: unknown } | null;
-  if (candidate && typeof candidate.code === "string" && candidate.code.length <= 12) {
-    return `postgres:${candidate.code}`;
-  }
-  // XX000 covers both "the pooler has no such tenant" and some auth failures;
-  // the message is the only way to tell them apart, and it names no secret.
-  const rawMessage =
-    candidate && typeof candidate.message === "string" ? candidate.message : "";
-  if (candidate && candidate.code === "XX000") {
-    if (/tenant|not found/i.test(rawMessage)) return "pooler:tenant-or-user-not-found";
-    if (/password|authentication|SASL|SCRAM/i.test(rawMessage)) return "pooler:authentication";
-    return "pooler:xx000";
-  }
+  const candidate = error as { code?: unknown; name?: unknown } | null;
   const codes = errorCodes(error);
+  const text = errorText(error);
+
+  if (/tenant or user not found/i.test(text)) return "pooler:tenant-or-user-not-found";
+  if (/password authentication failed|SASL|SCRAM/i.test(text)) return "pooler:authentication";
+  if (/does not support SSL|SSL off|sslmode/i.test(text)) return "tls-disabled";
+  if (/permission denied/i.test(text)) return "postgres:permission-denied";
+  if (/database .* does not exist/i.test(text)) return "postgres:no-such-database";
+
   if (codes.length > 0) {
     const known = codes.find((code) =>
       /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE)$/.test(code),
@@ -89,16 +115,9 @@ function classify(error: unknown): string {
   if (candidate && typeof candidate.name === "string" && candidate.name.length <= 32) {
     return `error:${candidate.name}`;
   }
-  const message = candidate && typeof candidate.message === "string" ? candidate.message : "";
-  if (/not set|not configured|missing|invalid configuration/i.test(message)) return "not-configured";
-  if (/ECONNREFUSED/i.test(message)) return "connection-refused";
-  if (/ENOTFOUND/i.test(message)) return "dns-not-found";
-  if (/ETIMEDOUT|timeout|timed out/i.test(message)) return "timeout";
-  if (/password|authentication|SASL|SCRAM/i.test(message)) return "authentication";
-  if (/certificate|self signed|SSL|TLS/i.test(message)) return "tls";
-  if (/tenant|project.*not found/i.test(message)) return "pooler-tenant";
-  if (/connection terminated|socket hang up|server closed/i.test(message)) return "connection-terminated";
-  if (/does not support SSL|ssl off/i.test(message)) return "tls-disabled";
+  if (/not set|not configured|missing|invalid configuration/i.test(text)) return "not-configured";
+  if (/timeout|timed out/i.test(text)) return "timeout";
+  if (/connection terminated|socket hang up|server closed/i.test(text)) return "connection-terminated";
   return "unknown";
 }
 
@@ -128,7 +147,7 @@ async function main(): Promise<Report> {
     await db.execute(sql`select 1`);
     checks.connection = { ok: true, latencyMs: Date.now() - startedAt };
   } catch (error) {
-    checks.connection = { ok: false, error: classify(error) };
+    checks.connection = { ok: false, error: classify(error), detail: errorText(error) };
     failures.push(`database unreachable (${classify(error)})`);
     return { ok: false, checks, failures };
   }

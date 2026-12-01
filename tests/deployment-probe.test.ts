@@ -33,17 +33,23 @@ test("the deployment probe fails the deployment instead of reporting success", (
 
 test("the deployment probe never prints configuration or credentials", () => {
   for (const forbidden of [
-    "process.env.DATABASE_URL",
     "connectionString",
     "error.message",
     "err.message",
     "stack",
     "console.log(report.failures.join",
+    // The endpoint (`role@host:port/database`) is configuration and naming it is
+    // what makes a stale DATABASE_URL visible; the credential half of the URL may
+    // never be read out, so those accesses are banned outright.
+    "url.password",
+    "target.password",
   ]) {
     assert.equal(code.includes(forbidden), false, `probe must not print ${forbidden}`);
   }
-  // Errors are reduced to a coarse label before they reach the log.
+  // Errors are reduced to a coarse label before they reach the log, and the
+  // driver text that survives is scrubbed of anything URL-shaped.
   assert.match(source, /function classify\(/);
+  assert.match(source, /<database-url>/);
 });
 
 test("the prebuild hook is opt-in and fails closed", () => {
