@@ -2,278 +2,418 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  getComplementaryProducts,
   getProductBySlug,
   getRelatedProducts,
 } from "@/lib/catalog";
-import { formatCents, formatEgpFromUsdCents } from "@/lib/money";
+import { formatCents } from "@/lib/money";
 import { AddToCart } from "@/components/add-to-cart";
 import { ProductCard } from "@/components/product-card";
-import { Reveal } from "@/components/reveal";
+import { Stars } from "@/components/stars";
+import { RecentlyViewedShelf, TrackProductView } from "@/components/shopper-lists";
+import {
+  AlertBanner,
+  BreadcrumbNav,
+  SectionHeader,
+  getProductArtworkPath,
+} from "@/components/ui/marketplace";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 
 export const dynamic = "force-dynamic";
 
-type Params = Promise<{ slug: string }>;
-
-export async function generateMetadata(props: {
-  params: Params;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await props.params;
-  const [{ locale, t }, row] = await Promise.all([
-    getI18n(),
+  const { slug } = await params;
+  const [found, { locale, t }] = await Promise.all([
     getProductBySlug(slug),
+    getI18n(),
   ]);
-  if (!row) return { title: t.meta.productNotFound };
-  const title = locName(row.product, locale);
-  const description = locDesc(row.product, locale).slice(0, 160);
+  if (!found) return { title: t.meta.productNotFound };
   return {
-    title,
-    description,
-    openGraph: {
-      title: `${title} · E-Vora`,
-      description,
-      siteName: "E-Vora",
-      type: "website",
-    },
-    twitter: { card: "summary", title: `${title} · E-Vora`, description },
+    title: locName(found.product, locale),
+    description: locDesc(found.product, locale),
   };
 }
 
-/**
- * Buy-box product page (Wave 6).
- *
- * Desktop keeps a sticky buy box beside the artwork — price, vault status,
- * delivery guidance and the single primary CTA stay in view while the
- * description and specification table scroll. Phones get the same block in
- * normal flow, immediately under the artwork, with full-width 44px+ controls.
- */
-export default async function ProductDetailPage(props: { params: Params }) {
-  const { slug } = await props.params;
-  const [{ locale, t }, row] = await Promise.all([
-    getI18n(),
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const [found, { locale, t }] = await Promise.all([
     getProductBySlug(slug),
+    getI18n(),
   ]);
-  if (!row) notFound();
+  if (!found) notFound();
 
-  const ar = locale === "ar";
-  const { product, categoryName, categoryNameAr, categorySlug } = row;
-  const categoryLabel = locName(
-    { name: categoryName, nameAr: categoryNameAr },
-    locale,
-  );
-  const related = await getRelatedProducts(product.categoryId, product.id, 4);
+  const { product, categoryName, categoryNameAr, categorySlug } = found;
+  const [related, complementary] = await Promise.all([
+    getRelatedProducts(product.categoryId, product.id, 4),
+    getComplementaryProducts(product.categoryId, product.id, 3),
+  ]);
+
+  const isAr = locale === "ar";
   const inStock = product.stock > 0;
+  const lowStock = product.stock > 0 && product.stock <= 5;
+  const hasRealReviews = Number(product.rating) > 0 && product.reviewCount > 0;
+  const localizedCategory = isAr && categoryNameAr ? categoryNameAr : categoryName;
+  const artwork = getProductArtworkPath(product.slug);
 
-  const deliveryGuide =
+  const deliveryRequirementLabel =
     product.inputType === "player-id"
-      ? {
-          title: ar ? "رقم اللاعب (Player UID)" : "Player UID required",
-          text: ar
-            ? "هتكتب رقم اللاعب في الخانة اللي تحت قبل الإضافة للسلة."
-            : "Enter your player UID in the field below before adding to the cart.",
-          icon: "🎮",
-        }
-      : product.inputType === "activation-email"
-        ? {
-            title: ar ? "بريد التفعيل" : "Activation email required",
-            text: ar
-              ? "الكود هيتبعت لبريد التفعيل اللي هتكتبه."
-              : "The code is bound to the activation email you provide.",
-            icon: "✉️",
-          }
-        : product.inputType === "region"
-          ? {
-              title: ar ? "المنطقة" : "Region required",
-              text: ar
-                ? "اختار المنطقة المناسبة لحسابك قبل الشراء."
-                : "Pick the region that matches your account before purchase.",
-              icon: "🌐",
-            }
-          : {
-              title: ar ? "تسليم مباشر في الحساب" : "Delivered straight to your account",
-              text: ar
-                ? "مش محتاج بيانات إضافية — الكود بيظهر في طلباتك."
-                : "No extra details needed — the code appears in your orders.",
-              icon: "⚡",
-            };
-
-  const guarantees = [
-    { icon: "🔐", text: t.trust.vaultTitle },
-    { icon: "⚖️", text: t.trust.escrowTitle },
-    { icon: "⚡", text: t.trust.walletTitle },
-  ] as const;
+      ? t.mp.card.reqPlayerId
+      : product.inputType === "region"
+        ? t.mp.card.reqRegion
+        : product.inputType === "activation-email"
+          ? t.mp.card.reqEmail
+          : t.mp.card.reqInstant;
 
   return (
-    <div className="shell py-6 sm:py-9">
-      {/* Breadcrumbs */}
-      <nav aria-label="Breadcrumb" className="mb-4 text-xs text-muted sm:text-sm">
-        <ol className="flex flex-wrap items-center gap-2">
-          <li><Link href="/" className="hover:text-primary">{t.nav.home}</Link></li>
-          <li aria-hidden>/</li>
-          <li><Link href="/products" className="hover:text-primary">{t.nav.products}</Link></li>
-          <li aria-hidden>/</li>
-          <li>
-            <Link
-              href={`/products?category=${encodeURIComponent(categorySlug)}`}
-              className="hover:text-primary"
-            >
-              {categoryLabel}
-            </Link>
-          </li>
-        </ol>
-      </nav>
+    <div className="shell py-5 sm:py-7 space-y-10">
+      <TrackProductView
+        item={{
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          nameAr: product.nameAr,
+          icon: product.icon,
+          priceCents: product.priceCents,
+          categoryName,
+          categoryNameAr,
+          stock: product.stock,
+          rating: product.rating,
+          reviewCount: product.reviewCount,
+          inputType: product.inputType,
+        }}
+      />
 
-      {/* Title block — full width so the page has one unambiguous h1. */}
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <span className="badge-neutral">{categoryLabel}</span>
-        {inStock ? (
-          <span className="badge-green">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            {t.card.inStock}
-          </span>
-        ) : (
-          <span className="badge-red">{t.card.outOfStock}</span>
-        )}
-        <span className={`${product.sellerId ? "badge-green" : "badge-champagne"}`}>
-          {product.sellerId ? t.card.verifiedSeller : t.card.officialStore}
-        </span>
-        {product.featured && <span className="badge-champagne">{t.product.featured}</span>}
-      </div>
-      <h1 className="title-luxe mb-6 max-w-4xl text-2xl leading-tight sm:text-4xl">
-        {locName(product, locale)}
-      </h1>
+      <div>
+        <BreadcrumbNav
+          items={[
+            { label: t.nav.home, href: "/" },
+            { label: t.nav.products, href: "/products" },
+            { label: localizedCategory, href: `/products?category=${categorySlug}` },
+            { label: locName(product, locale) },
+          ]}
+        />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8">
-        {/* Artwork */}
-        <div className="glass-card sheen-edge group relative overflow-hidden p-3 sm:p-4">
-          <div className="relative overflow-hidden rounded-[0.95rem]">
-            <div className="product-art aspect-[4/3] text-[7rem] sm:aspect-square sm:text-[11rem]">
-              <span aria-hidden className="product-art-mark">{product.icon}</span>
+        {/* ============================================================== */}
+        {/* 3-COLUMN MARKETPLACE PRODUCT DETAIL LAYOUT                     */}
+        {/* ============================================================== */}
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          {/* COLUMN 1 (Start): Product Visual / Gallery */}
+          <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-3">
+            <div className="mp-card overflow-hidden">
+              <div className="product-art relative aspect-square w-full">
+                {artwork ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={artwork}
+                    alt={locName(product, locale)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="product-art-mark text-6xl sm:text-7xl" aria-hidden="true">
+                    {product.icon}
+                  </span>
+                )}
+                {product.featured && (
+                  <span className="badge-deal absolute start-3 top-3">
+                    {t.product.featured}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge bg-raised/50 px-3.5 py-2.5 text-xs text-muted">
+                <span>⚡ {deliveryRequirementLabel}</span>
+                <span className="font-mono text-[0.68rem]">{product.slug}</span>
+              </div>
             </div>
-            <span aria-hidden className="sheen absolute inset-0 rounded-[0.95rem]" />
-            <span
-              aria-hidden
-              className="absolute inset-x-0 bottom-0 h-24"
-              style={{ background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg-deep) 55%, transparent))" }}
-            />
-            <span className="badge-champagne absolute bottom-3 start-3 z-10 text-[0.7rem]">
-              <span className="tracking-luxe">E-VORA</span>
-            </span>
-          </div>
-        </div>
 
-        {/* Sticky buy box (desktop) / inline action block (phone) */}
-        <aside
-          aria-label={ar ? "صندوق الشراء" : "Buy box"}
-          className="command-panel p-4 sm:p-5 lg:sticky lg:top-32"
-        >
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-muted">{ar ? "السعر" : "Price"}</p>
-              <p className="mt-1 text-3xl font-black tracking-tight text-gradient-dawn">
+            {/* Thumbnail / Format Strip */}
+            <div className="grid grid-cols-3 gap-2 text-center text-[0.68rem]">
+              <div className="mp-card p-2.5">
+                <span aria-hidden="true" className="block text-base">🔒</span>
+                <span className="mt-1 block font-semibold">{t.product.tileSecure}</span>
+              </div>
+              <div className="mp-card p-2.5">
+                <span aria-hidden="true" className="block text-base">⚡</span>
+                <span className="mt-1 block font-semibold">{t.product.tileInstant}</span>
+              </div>
+              <div className="mp-card p-2.5">
+                <span aria-hidden="true" className="block text-base">📋</span>
+                <span className="mt-1 block font-semibold">{t.product.tileOfficial}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* COLUMN 2 (Center): Title, Rating, Description, Highlights, Specs */}
+          <div className="min-w-0 lg:col-span-5 space-y-4">
+            <div className="border-b border-edge pb-4">
+              <Link
+                href={`/products?category=${categorySlug}`}
+                className="text-xs font-bold text-primary hover:underline"
+              >
+                {t.mp.pdp.visitStore} {localizedCategory}
+              </Link>
+              <h1 className="mt-1 text-xl font-extrabold leading-snug sm:text-2xl lg:text-3xl">
+                {locName(product, locale)}
+              </h1>
+
+              {/* Honest Rating & Review Row */}
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                {hasRealReviews ? (
+                  <>
+                    <span className="font-bold text-amber-500 tabular-nums">{product.rating}</span>
+                    <Stars rating={Number(product.rating)} />
+                    <a href="#customer-reviews" className="font-semibold text-primary hover:underline">
+                      {fill(t.mp.card.reviewsCount, { count: product.reviewCount })}
+                    </a>
+                  </>
+                ) : (
+                  <span className="text-muted">{t.mp.card.noReviews}</span>
+                )}
+                <span className="text-edge">|</span>
+                <span className="text-muted">{t.product.instantDelivery}</span>
+              </div>
+            </div>
+
+            {/* Center Price & Stock Snapshot */}
+            <div className="border-b border-edge pb-4">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
+                  {formatCents(product.priceCents, locale)}
+                </span>
+                {inStock ? (
+                  <span className="badge-green">
+                    {lowStock
+                      ? fill(t.mp.card.lowStockCount, { count: product.stock })
+                      : fill(t.product.codesAvailable, { count: product.stock })}
+                  </span>
+                ) : (
+                  <span className="badge-neutral">{t.mp.card.previewUnavailable}</span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-muted">{t.mp.cart.serverPriceNote}</p>
+            </div>
+
+            {/* Product Description */}
+            <div>
+              <h2 className="text-sm font-extrabold">{t.seller.productDescription}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                {locDesc(product, locale)}
+              </p>
+            </div>
+
+            {/* Digital Product Highlights */}
+            <div className="mp-card bg-raised/40 p-4">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                {t.mp.pdp.highlightsTitle}
+              </h2>
+              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-muted">
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="font-bold text-success">✓</span>
+                  <span>{t.mp.pdp.highlight1}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="font-bold text-success">✓</span>
+                  <span>{t.mp.pdp.highlight2}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="font-bold text-success">✓</span>
+                  <span>{t.mp.pdp.highlight3}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* COLUMN 3 (End): Sticky Amazon-Style Buy Box */}
+          <aside className="mp-card lg:sticky lg:top-28 lg:col-span-3 p-4 sm:p-5 space-y-4">
+            <div>
+              <p className="text-2xl font-black tracking-tight tabular-nums">
                 {formatCents(product.priceCents, locale)}
               </p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-muted">
-                {formatEgpFromUsdCents(product.priceCents, locale)}
+              <p className="mt-1 text-xs text-muted">⚡ {deliveryRequirementLabel}</p>
+            </div>
+
+            <div>
+              <p
+                className={`text-sm font-extrabold ${
+                  lowStock ? "text-amber-500" : inStock ? "text-success" : "text-muted"
+                }`}
+              >
+                {lowStock
+                  ? fill(t.mp.card.lowStockCount, { count: product.stock })
+                  : inStock
+                    ? t.card.inStock
+                    : t.mp.card.previewUnavailable}
               </p>
             </div>
-            <span className={inStock ? "badge-green" : "badge-red"}>
-              {inStock ? t.card.instant : t.card.outOfStock}
-            </span>
-          </div>
 
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-edge bg-raised/40 p-3">
-            <span aria-hidden="true" className="text-base">{deliveryGuide.icon}</span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold">{deliveryGuide.title}</p>
-              <p className="mt-0.5 text-[0.72rem] leading-5 text-muted">{deliveryGuide.text}</p>
-            </div>
-          </div>
-
-          <div className="mt-4">
+            {/* Add to Cart + Safe Buy Now + Fulfillment Target Inputs */}
             <AddToCart
               productId={product.id}
               stock={product.stock}
               inputType={product.inputType}
+              showBuyNow
             />
-          </div>
 
-          <ul className="mt-4 space-y-2 border-t border-edge pt-4">
-            {guarantees.map((item) => (
-              <li key={item.text} className="flex items-center gap-2 text-xs text-muted">
-                <span aria-hidden="true">{item.icon}</span>
-                {item.text}
-              </li>
-            ))}
-          </ul>
+            {/* Buy Box Merchant & Policy Metadata */}
+            <dl className="space-y-2 border-t border-edge pt-3.5 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">{t.mp.pdp.shipsFrom}</dt>
+                <dd className="font-semibold text-end">{t.mp.pdp.shipsFromVal}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">{t.mp.pdp.soldBy}</dt>
+                <dd className="font-semibold text-end">
+                  {product.sellerId ? t.card.verifiedSeller : t.card.officialStore}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">{t.mp.pdp.returnPolicy}</dt>
+                <dd className="text-end">
+                  <Link href="/policies/delivery-refunds" className="font-semibold text-primary hover:underline">
+                    {t.mp.pdp.returnPolicyVal}
+                  </Link>
+                </dd>
+              </div>
+            </dl>
 
-          <p className="mt-3 rounded-xl bg-amber-500/[.07] px-3 py-2 text-[0.68rem] leading-5 text-muted">
-            {ar
-              ? "معاينة فقط: مفيش دفع حقيقي ولا حجز مخزون."
-              : "Preview only: no real payment and no stock reservation."}
-          </p>
-        </aside>
+            {/* Honest Preview Notice (required by S-27) */}
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2.5 text-[0.7rem] leading-relaxed text-muted">
+              <strong className="font-bold text-foreground">
+                {isAr ? "معاينة فقط:" : "Preview only:"}
+              </strong>{" "}
+              {isAr
+                ? "وضع إتمام الطلب الاستعراضي لا يسحب أموالاً حقيقية ولا يسلّم أكواداً إلا عند توفر رصيد ومخزون فعلي."
+                : "Demo checkout records unpaid test orders without charging cards or delivering live codes."}
+            </div>
+          </aside>
+        </div>
       </div>
 
-      {/* Description + specification */}
-      <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="surface p-5 sm:p-6">
-          <h2 className="text-lg font-bold">{ar ? "تفاصيل المنتج" : "Product details"}</h2>
-          <p className="mt-2 leading-relaxed text-muted">{locDesc(product, locale)}</p>
-          <dl className="mt-5 grid gap-3 sm:grid-cols-2">
-            {[
-              { term: ar ? "القسم" : "Category", value: categoryLabel },
-              { term: ar ? "طريقة التسليم" : "Delivery", value: t.card.instant },
-              { term: ar ? "نوع البيانات" : "Required details", value: deliveryGuide.title },
-              { term: ar ? "المتجر" : "Store", value: product.sellerId ? t.card.verifiedSeller : t.card.officialStore },
-            ].map((spec) => (
-              <div key={spec.term} className="rounded-xl border border-edge bg-raised/40 px-3.5 py-3">
-                <dt className="text-[0.68rem] font-semibold uppercase text-muted">{spec.term}</dt>
-                <dd className="mt-1 text-sm font-semibold">{spec.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-
-        <div className="surface p-5">
-          <h2 className="text-sm font-bold">{t.trust.label}</h2>
-          <ul className="mt-3 space-y-3">
-            {[
-              { icon: "🔐", title: t.trust.vaultTitle, text: t.trust.vaultText },
-              { icon: "⚖️", title: t.trust.escrowTitle, text: t.trust.escrowText },
-            ].map((item) => (
-              <li key={item.title} className="flex items-start gap-2.5">
-                <span aria-hidden="true" className="text-base">{item.icon}</span>
-                <div>
-                  <p className="text-xs font-bold">{item.title}</p>
-                  <p className="mt-0.5 text-[0.72rem] leading-5 text-muted">{item.text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-[0.7rem] leading-5 text-muted">✓ {t.product.officialNote}</p>
-        </div>
-      </section>
-
-      {/* Related */}
-      {related.length > 0 && (
-        <section className="mt-12">
-          <div className="mb-5">
-            <p className="eyebrow">{ar ? "اكتشف المزيد" : "KEEP EXPLORING"}</p>
-            <h2 className="title-luxe mt-2 text-2xl">
-              {fill(t.product.moreIn, { category: categoryLabel })}
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
-            {related.map((p, index) => (
-              <Reveal key={p.id} delay={index * 60} className="h-full">
-                <ProductCard product={p} locale={locale} />
-              </Reveal>
+      {/* ================================================================ */}
+      {/* FREQUENTLY EXPLORED TOGETHER (Real Catalog Data)                 */}
+      {/* ================================================================ */}
+      {complementary.length > 0 && (
+        <section aria-labelledby="pdp-together" className="mp-card p-4 sm:p-6">
+          <SectionHeader
+            title={<span id="pdp-together">{t.mp.pdp.frequentlyTogether}</span>}
+            subtitle={t.mp.pdp.frequentlySub}
+            isRtl={isAr}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {complementary.map(({ product: comp, categoryName: cn, categoryNameAr: cna }) => (
+              <ProductCard
+                key={comp.id}
+                product={comp}
+                categoryName={cn}
+                categoryNameAr={cna}
+              />
             ))}
           </div>
         </section>
       )}
+
+      {/* ================================================================ */}
+      {/* PRODUCT SPECIFICATION & VAULT INFORMATION                        */}
+      {/* ================================================================ */}
+      <section aria-labelledby="pdp-specs" className="grid gap-6 lg:grid-cols-12">
+        <div className="mp-card p-4 sm:p-6 lg:col-span-7">
+          <h2 id="pdp-specs" className="mb-3 text-base font-extrabold sm:text-lg">
+            {t.mp.pdp.techSpecsTitle}
+          </h2>
+          <dl className="divide-y divide-edge text-xs sm:text-sm">
+            <div className="grid grid-cols-3 gap-2 py-2.5">
+              <dt className="font-semibold text-muted">{t.mp.pdp.specSku}</dt>
+              <dd className="col-span-2 font-mono">{product.slug}</dd>
+            </div>
+            <div className="grid grid-cols-3 gap-2 py-2.5">
+              <dt className="font-semibold text-muted">{t.mp.catalog.department}</dt>
+              <dd className="col-span-2">{localizedCategory}</dd>
+            </div>
+            <div className="grid grid-cols-3 gap-2 py-2.5">
+              <dt className="font-semibold text-muted">{t.mp.catalog.deliveryType}</dt>
+              <dd className="col-span-2">{deliveryRequirementLabel}</dd>
+            </div>
+            <div className="grid grid-cols-3 gap-2 py-2.5">
+              <dt className="font-semibold text-muted">{t.mp.pdp.specEncryption}</dt>
+              <dd className="col-span-2">{t.mp.pdp.specEncryptionVal}</dd>
+            </div>
+            <div className="grid grid-cols-3 gap-2 py-2.5">
+              <dt className="font-semibold text-muted">{t.mp.pdp.specStatus}</dt>
+              <dd className="col-span-2">
+                {inStock
+                  ? fill(t.mp.card.inStockCount, { count: product.stock })
+                  : t.mp.card.previewUnavailable}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Honest Customer Review Summary (Zero Fake Reviews) */}
+        <div id="customer-reviews" className="mp-card p-4 sm:p-6 lg:col-span-5">
+          <h2 className="mb-3 text-base font-extrabold sm:text-lg">
+            {t.mp.pdp.reviewsSectionTitle}
+          </h2>
+          {hasRealReviews ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl font-black tabular-nums text-amber-500">
+                  {product.rating}
+                </span>
+                <div>
+                  <Stars rating={Number(product.rating)} />
+                  <p className="mt-0.5 text-xs text-muted">
+                    {fill(t.mp.card.reviewsCount, { count: product.reviewCount })}
+                  </p>
+                </div>
+              </div>
+              <AlertBanner tone="info">{t.mp.pdp.reviewsHonestNote}</AlertBanner>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">{t.mp.card.noReviews}</p>
+              <AlertBanner tone="info">{t.mp.pdp.reviewsHonestNote}</AlertBanner>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ================================================================ */}
+      {/* RELATED PRODUCTS                                                 */}
+      {/* ================================================================ */}
+      {related.length > 0 && (
+        <section aria-labelledby="pdp-related">
+          <SectionHeader
+            title={
+              <span id="pdp-related">
+                {fill(t.product.moreIn, { category: localizedCategory })}
+              </span>
+            }
+            actionHref={`/products?category=${categorySlug}`}
+            actionLabel={t.home.viewAll}
+            isRtl={isAr}
+          />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            {related.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                categoryName={categoryName}
+                categoryNameAr={categoryNameAr}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <RecentlyViewedShelf excludeSlug={product.slug} />
     </div>
   );
 }

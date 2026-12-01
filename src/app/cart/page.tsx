@@ -1,259 +1,395 @@
 "use client";
 
-import { csrfFetch } from "@/lib/security/csrf-client";
-
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { csrfFetch } from "@/lib/security/csrf-client";
+import { formatCents } from "@/lib/money";
 import { useCart } from "@/components/cart-provider";
 import { useI18n } from "@/components/locale-provider";
-import { formatCents } from "@/lib/money";
 import {
-  fill,
-  locName,
-  REGION_CODES,
-  type RegionCode,
-} from "@/lib/i18n/dictionary";
+  addSavedProduct,
+  removeSavedProduct,
+  useSavedProducts,
+} from "@/components/shopper-lists";
+import { BreadcrumbNav, EmptyStateBox } from "@/components/ui/marketplace";
+import { fill, locName, type RegionCode, REGION_CODES } from "@/lib/i18n/dictionary";
 
 type CartLine = {
   id: number;
   productId: number;
-  name: string;
-  nameAr: string;
-  slug: string;
-  icon: string;
-  unitPriceCents: number;
   quantity: number;
-  stock: number;
-  lineTotalCents: number;
-  inputType: string;
   inputValue: string | null;
+  lineTotalCents: number;
+  product: {
+    id: number;
+    slug: string;
+    name: string;
+    nameAr: string;
+    priceCents: number;
+    stock: number;
+    icon: string;
+    inputType: string;
+  };
 };
 
-type CartSummary = {
+type CartData = {
   items: CartLine[];
   itemCount: number;
   subtotalCents: number;
-  totalCents: number;
 };
 
 export default function CartPage() {
-  const { refresh } = useCart();
+  const { refresh: refreshBadge } = useCart();
   const { locale, t } = useI18n();
-  const [cart, setCart] = useState<CartSummary | null>(null);
-  const [busyLine, setBusyLine] = useState<number | null>(null);
+  const savedItems = useSavedProducts();
+
+  const [cart, setCart] = useState<CartData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const res = await csrfFetch("/api/cart", { cache: "no-store" });
+      const res = await fetch("/api/cart", { cache: "no-store" });
       const body = await res.json();
       if (body?.ok) setCart(body.data);
     } catch {
       setError(t.cart.errLoad);
+    } finally {
+      setLoading(false);
     }
-  }, [t]);
+  }, [t.cart.errLoad]);
 
   useEffect(() => {
-    // State is set only after the awaited fetch resolves (not synchronously).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
+    let active = true;
+    fetch("/api/cart", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((body) => {
+        if (active && body?.ok) setCart(body.data);
+      })
+      .catch(() => {
+        if (active) setError(t.cart.errLoad);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [t.cart.errLoad]);
 
-  async function mutate(lineId: number, quantity: number) {
-    setBusyLine(lineId);
+  async function setQuantity(lineId: number, quantity: number) {
+    setBusyId(lineId);
     setError("");
     try {
       const res = await csrfFetch(`/api/cart/items/${lineId}`, {
-        method: quantity <= 0 ? "DELETE" : "PATCH",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: quantity <= 0 ? undefined : JSON.stringify({ quantity }),
+        body: JSON.stringify({ quantity }),
       });
-      const body = await res.json().catch(() => null);
+      const body = await res.json();
       if (res.ok && body?.ok) {
-        setCart(body.data);
-        await refresh();
+        await load();
+        await refreshBadge();
       } else {
-        setError(body?.error ?? t.cart.errUpdate);
+        setError(body?.message || t.cart.errUpdate);
       }
     } catch {
       setError(t.cart.errNetwork);
     } finally {
-      setBusyLine(null);
+      setBusyId(null);
     }
   }
 
-  if (!cart) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-20 sm:px-6 text-center text-muted">
-        {t.cart.loading}
-      </div>
-    );
+  async function handleSaveForLater(line: CartLine) {
+    addSavedProduct({
+      id: line.product.id,
+      slug: line.product.slug,
+      name: line.product.name,
+      nameAr: line.product.nameAr,
+      icon: line.product.icon,
+      priceCents: line.product.priceCents,
+      stock: line.product.stock,
+      inputType: line.product.inputType,
+    });
+    await setQuantity(line.id, 0);
   }
 
-  if (cart.items.length === 0) {
+  function formatInputBadge(inputType: string, value: string | null) {
+    if (!value) return null;
+    if (inputType === "player-id") {
+      return (
+        <span className="badge-neutral mt-1.5 font-mono">
+          🎮 {t.cart.sentToPlayer} {value}
+        </span>
+      );
+    }
+    if (inputType === "region") {
+      const isKnown = (REGION_CODES as readonly string[]).includes(value);
+      const label = isKnown ? t.regions[value as RegionCode] : value.toUpperCase();
+      return (
+        <span className="badge-neutral mt-1.5">
+          {t.cart.regionTag} {label}
+        </span>
+      );
+    }
+    return <span className="badge-neutral mt-1.5 font-mono">{value}</span>;
+  }
+
+  if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <div className="glass-card relative isolate overflow-hidden p-12 text-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(34rem_14rem_at_50%_-10%,var(--ambient-1),transparent_70%)]"
-          />
-          <span
-            aria-hidden="true"
-            className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-champagne/25 bg-[var(--hover-fill)] text-champagne"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7">
-              <path d="M3 3h1.6c.5 0 .94.34 1.07.82l.4 1.48M7.5 14.5h10.7c1.1-2.3 2.08-4.68 2.9-7.1A60 60 0 0 0 4.6 5.6M7.5 14.5 6.07 5.3M7.5 14.5l-.7 2.5h12M9 20a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm9.5 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-            </svg>
-          </span>
-          <h1 className="title-luxe mt-5 text-2xl">{t.cart.emptyTitle}</h1>
-          <p className="mt-2 text-sm text-muted">{t.cart.emptyText}</p>
-          <Link href="/products" className="btn-primary mt-6 px-8">
-            {t.cart.browse}
-          </Link>
+      <div className="shell py-6 sm:py-8">
+        <div className="skeleton mb-4 h-7 w-48" />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-8">
+            <div className="skeleton h-28 w-full" />
+            <div className="skeleton h-28 w-full" />
+          </div>
+          <div className="skeleton h-64 w-full lg:col-span-4" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="eyebrow mb-3">{locale === "ar" ? "خطوة واحدة قبل الدفع" : "ONE STEP TO CHECKOUT"}</p>
-      <h1 className="title-luxe text-3xl">
-        {t.cart.title} <span className="text-gradient-dawn">{t.cart.titleAccent}</span>
-      </h1>
-      <p className="mt-1 text-sm text-muted">
-        {cart.itemCount === 1
-          ? t.cart.itemsCountOne
-          : fill(t.cart.itemsCount, { count: cart.itemCount })}
-      </p>
+    <div className="shell py-5 sm:py-7 space-y-8">
+      <div>
+        <BreadcrumbNav
+          items={[
+            { label: t.nav.home, href: "/" },
+            { label: `${t.cart.title} ${t.cart.titleAccent}` },
+          ]}
+        />
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-primary">
-          {error}
-        </p>
-      )}
-
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem]">
-        {/* Lines */}
-        <div className="space-y-4">
-          {cart.items.map((line) => (
-            <div key={line.id} className="glass-card lift card-glow-red flex gap-4 p-4">
-              <Link
-                href={`/products/${line.slug}`}
-                className="product-art h-24 w-24 shrink-0 rounded-xl text-4xl"
-                aria-hidden
-              >
-                {line.icon}
-              </Link>
-
-              <div className="flex flex-1 flex-col justify-between gap-2 min-w-0">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link
-                      href={`/products/${line.slug}`}
-                      className="font-semibold hover:text-primary transition-colors line-clamp-2"
-                    >
-                      {locName(line, locale)}
-                    </Link>
-                    <p className="mt-0.5 text-sm text-muted">
-                      {formatCents(line.unitPriceCents, locale)} {t.cart.each}
-                    </p>
-                    {line.inputValue && line.inputType === "player-id" && (
-                      <p className="mt-1 text-xs text-success font-medium">
-                        🎮 {t.cart.sentToPlayer}{" "}
-                        <span dir="ltr" className="font-mono">{line.inputValue}</span>
-                      </p>
-                    )}
-                    {line.inputValue && line.inputType === "region" && (
-                      <p className="mt-1 text-xs text-success font-medium">
-                        🌐 {t.cart.regionTag}{" "}
-                        {REGION_CODES.includes(line.inputValue as RegionCode)
-                          ? t.regions[line.inputValue as RegionCode]
-                          : line.inputValue}
-                      </p>
-                    )}
-                    {line.inputValue && line.inputType === "activation-email" && (
-                      <p className="mt-1 text-xs text-success font-medium" dir="ltr">✉️ {t.product.activationEmailLabel}: {line.inputValue}</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={fill(t.cart.remove, { name: locName(line, locale) })}
-                    onClick={() => mutate(line.id, 0)}
-                    disabled={busyLine === line.id}
-                    className="text-muted hover:text-primary transition-colors text-sm shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center rounded-lg border border-edge bg-raised/60">
-                    <button
-                      type="button"
-                      aria-label={t.add.decrease}
-                      onClick={() => mutate(line.id, line.quantity - 1)}
-                      disabled={busyLine === line.id}
-                      className="h-9 w-9 text-muted hover:text-foreground disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-9 text-center text-sm font-semibold tabular-nums">
-                      {line.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={t.add.increase}
-                      onClick={() => mutate(line.id, line.quantity + 1)}
-                      disabled={busyLine === line.id || line.quantity >= Math.min(line.stock, 99)}
-                      className="h-9 w-9 text-muted hover:text-foreground disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <span className="font-bold tabular-nums">
-                    {formatCents(line.lineTotalCents, locale)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ))}
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+            {t.cart.title} <span className="text-primary">{t.cart.titleAccent}</span>
+          </h1>
+          {cart && cart.itemCount > 0 && (
+            <span className="badge-neutral tabular-nums">
+              {cart.itemCount === 1
+                ? t.cart.itemsCountOne
+                : fill(t.cart.itemsCount, { count: cart.itemCount })}
+            </span>
+          )}
         </div>
 
-        {/* Summary */}
-        <aside className="glass-card h-fit p-6 lg:sticky lg:top-24">
-          <span aria-hidden className="mb-4 block h-px w-12 bg-gradient-to-r from-champagne to-transparent" />
-          <h2 className="text-lg font-bold">{t.cart.summary}</h2>
-          <dl className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted">{t.cart.subtotal}</dt>
-              <dd className="font-medium tabular-nums">
-                {formatCents(cart.subtotalCents, locale)}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted">{t.cart.delivery}</dt>
-              <dd className="font-medium text-success">{t.cart.instantFree}</dd>
-            </div>
-            <div className="flex justify-between border-t border-edge pt-3 text-base">
-              <dt className="font-bold">{t.cart.total}</dt>
-              <dd className="font-bold tabular-nums">
-                {formatCents(cart.totalCents, locale)}
-              </dd>
-            </div>
-          </dl>
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs font-semibold text-primary"
+          >
+            {error}
+          </div>
+        )}
 
-          <Link href="/checkout" className="btn-primary mt-6 w-full py-3">
-            {t.cart.checkoutBtn}
-          </Link>
-          <Link href="/products" className="btn-ghost mt-3 w-full text-sm">
-            {t.cart.continueShopping}
-          </Link>
+        {!cart || cart.items.length === 0 ? (
+          <EmptyStateBox
+            icon="🛒"
+            title={t.cart.emptyTitle}
+            description={t.cart.emptyText}
+            actionHref="/products"
+            actionLabel={t.cart.browse}
+          />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+            {/* Cart Line Items Column */}
+            <div className="mp-card divide-y divide-edge lg:col-span-8">
+              <div className="hidden items-center justify-between bg-raised/50 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-muted sm:flex">
+                <span>{t.nav.products}</span>
+                <span>{t.mp.cart.lineTotal}</span>
+              </div>
 
-          <p className="mt-4 text-center text-xs text-muted">{t.cart.note}</p>
-        </aside>
+              {cart.items.map((line) => {
+                const busy = busyId === line.id;
+                const displayName = locName(line.product, locale);
+                return (
+                  <article
+                    key={line.id}
+                    className={`flex flex-col gap-3 p-4 transition-opacity sm:flex-row sm:items-start sm:justify-between sm:p-5 ${
+                      busy ? "opacity-55" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                      <Link
+                        href={`/products/${line.product.slug}`}
+                        className="product-art h-16 w-16 shrink-0 rounded-lg border border-edge text-2xl sm:h-20 sm:w-20 sm:text-3xl"
+                      >
+                        <span className="product-art-mark" aria-hidden="true">
+                          {line.product.icon}
+                        </span>
+                      </Link>
+
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/products/${line.product.slug}`}
+                          className="line-clamp-2 text-sm font-bold hover:text-primary sm:text-base"
+                        >
+                          {displayName}
+                        </Link>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {t.mp.cart.unitPrice}:{" "}
+                          <span className="font-semibold text-foreground tabular-nums">
+                            {formatCents(line.product.priceCents, locale)}
+                          </span>
+                        </p>
+                        {formatInputBadge(line.product.inputType, line.inputValue)}
+
+                        {/* Quantity + Save for Later + Remove Action Row */}
+                        <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs">
+                          <div className="inline-flex items-center overflow-hidden rounded-lg border border-edge bg-raised">
+                            <button
+                              type="button"
+                              aria-label={t.add.decrease}
+                              disabled={busy}
+                              onClick={() => void setQuantity(line.id, line.quantity - 1)}
+                              className="h-8 w-8 font-bold text-muted transition hover:bg-hover hover:text-foreground"
+                            >
+                              −
+                            </button>
+                            <span className="w-8 text-center font-bold tabular-nums">
+                              {line.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={t.add.increase}
+                              disabled={busy || line.quantity >= line.product.stock}
+                              onClick={() => void setQuantity(line.id, line.quantity + 1)}
+                              className="h-8 w-8 font-bold text-muted transition hover:bg-hover hover:text-foreground disabled:opacity-40"
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <span className="text-edge">|</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void setQuantity(line.id, 0)}
+                            aria-label={fill(t.cart.remove, { name: displayName })}
+                            className="font-semibold text-muted hover:text-primary"
+                          >
+                            {locale === "ar" ? "حذف" : "Delete"}
+                          </button>
+
+                          <span className="text-edge">|</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleSaveForLater(line)}
+                            className="font-semibold text-muted hover:text-primary"
+                          >
+                            {t.mp.cart.saveForLater}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-edge pt-2.5 sm:block sm:border-0 sm:pt-0 sm:text-end">
+                      <span className="text-xs text-muted sm:hidden">{t.mp.cart.lineTotal}</span>
+                      <p className="text-base font-black tabular-nums sm:text-lg">
+                        {formatCents(line.lineTotalCents, locale)}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Sticky Server-Computed Order Summary Sidebar */}
+            <aside className="mp-card p-5 lg:sticky lg:top-28 lg:col-span-4 space-y-4">
+              <h2 className="border-b border-edge pb-2.5 text-base font-extrabold">
+                {t.cart.summary}
+              </h2>
+
+              <dl className="space-y-2.5 text-xs sm:text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-muted">
+                    {t.cart.subtotal} ({cart.itemCount})
+                  </dt>
+                  <dd className="font-bold tabular-nums">
+                    {formatCents(cart.subtotalCents, locale)}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">{t.cart.delivery}</dt>
+                  <dd className="font-semibold text-success">{t.cart.instantFree}</dd>
+                </div>
+                <div className="flex justify-between border-t border-edge pt-3 text-base font-black">
+                  <dt>{t.cart.total}</dt>
+                  <dd className="tabular-nums text-primary">
+                    {formatCents(cart.subtotalCents, locale)}
+                  </dd>
+                </div>
+              </dl>
+
+              <Link href="/checkout" className="btn-primary min-h-11 w-full py-2.5 text-sm">
+                {t.cart.checkoutBtn}
+              </Link>
+              <Link href="/products" className="btn-secondary min-h-10 w-full py-2 text-xs">
+                {t.cart.continueShopping}
+              </Link>
+
+              <div className="rounded-md border border-edge bg-raised/50 p-3 text-[0.7rem] leading-relaxed text-muted space-y-1">
+                <p>🔒 {t.mp.cart.serverPriceNote}</p>
+                <p>{t.cart.note}</p>
+              </div>
+            </aside>
+          </div>
+        )}
       </div>
+
+      {/* Saved for Later / Wishlist Shelf */}
+      {savedItems.length > 0 && (
+        <section aria-labelledby="saved-for-later" className="mp-card p-4 sm:p-6">
+          <h2 id="saved-for-later" className="mb-3 border-b border-edge pb-2.5 text-base font-extrabold">
+            {fill(t.mp.cart.savedForLaterTitle, { count: savedItems.length })}
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {savedItems.map((item) => (
+              <div
+                key={item.slug}
+                className="flex flex-col justify-between rounded-lg border border-edge bg-raised/40 p-3"
+              >
+                <div className="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-edge bg-card text-xl"
+                  >
+                    {item.icon}
+                  </span>
+                  <div className="min-w-0">
+                    <Link
+                      href={`/products/${item.slug}`}
+                      className="line-clamp-2 text-xs font-bold hover:text-primary"
+                    >
+                      {locName(item, locale)}
+                    </Link>
+                    <p className="mt-1 text-sm font-black tabular-nums">
+                      {formatCents(item.priceCents, locale)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 border-t border-edge/60 pt-2.5">
+                  <Link
+                    href={`/products/${item.slug}`}
+                    className="btn-secondary flex-1 py-1.5 text-xs"
+                  >
+                    {t.mp.cart.moveToCart}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => removeSavedProduct(item.slug)}
+                    className="px-2 py-1 text-xs font-semibold text-muted hover:text-primary"
+                  >
+                    {t.mp.cart.removeSaved}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,416 +1,655 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
-import { useI18n } from "./locale-provider";
+import type { OmniboxIndex } from "@/lib/catalog";
+import { fill, locName } from "@/lib/i18n/dictionary";
 import { formatCents } from "@/lib/money";
+import { useI18n } from "./locale-provider";
 
-/**
- * Instant omnibox (Wave 6).
- *
- * Behaviour
- *  • opens on click, on `/`, or on ⌘K / Ctrl+K;
- *  • fetches the small public index once (`GET /api/catalog/omnibox`), then
- *    filters **client-side** on every keystroke — typing never waits on the
- *    network and never hits the database;
- *  • ArrowUp / ArrowDown move the active row, Enter opens it, Escape closes;
- *  • rendered through a portal to `document.body`: the sticky header uses
- *    `backdrop-filter`, which would otherwise become the containing block for
- *    `position: fixed` (the same P0-1 trap the drawer already documents).
- *
- * It is presentation only: no prices are computed, nothing is written, and the
- * only destinations are links that already exist in the app.
- */
+type OmniboxItem = OmniboxIndex["products"][number];
+type OmniboxCategory = OmniboxIndex["categories"][number];
 
-type IndexPayload = {
-  products: {
-    slug: string;
-    name: string;
-    nameAr: string;
-    icon: string;
-    priceCents: number;
-    categoryName: string;
-    categoryNameAr: string;
-    categorySlug: string;
-    inputType: string;
-  }[];
-  categories: { slug: string; name: string; nameAr: string; icon: string; productCount: number }[];
-};
+type Hit =
+  | { kind: "product"; key: string; href: string; item: OmniboxItem }
+  | { kind: "category"; key: string; href: string; category: OmniboxCategory }
+  | { kind: "route"; key: string; href: string; label: string; hint: string; icon: string };
 
-type Row = {
-  key: string;
-  href: string;
-  group: "products" | "categories" | "offers";
-  title: string;
-  meta: string;
-  icon: string;
-  priceCents?: number;
-};
+let sharedIndexCache: OmniboxIndex | null = null;
+let sharedIndexPromise: Promise<OmniboxIndex | null> | null = null;
 
-const QUICK_LINKS = [
-  { key: "deals", href: "/offers", icon: "🏷️", en: "Today's deals", ar: "عروض اليوم", metaEn: "Offers", metaAr: "العروض" },
-  { key: "support", href: "/support-bot", icon: "🤖", en: "Support bot", ar: "بوت الدعم", metaEn: "Help", metaAr: "مساعده" },
-  { key: "seller", href: "/seller", icon: "◈", en: "Seller Central", ar: "بوابة التجار", metaEn: "Merchant", metaAr: "التجار" },
-  { key: "wallet", href: "/account/wallet", icon: "▣", en: "Wallet & deposits", ar: "المحفظة والإيداع", metaEn: "Account", metaAr: "الحساب" },
-  { key: "orders", href: "/account/orders", icon: "▤", en: "My orders", ar: "طلباتي", metaEn: "Account", metaAr: "الحساب" },
+function loadOmniboxIndex(): Promise<OmniboxIndex | null> {
+  if (sharedIndexCache) return Promise.resolve(sharedIndexCache);
+  if (sharedIndexPromise) return sharedIndexPromise;
+  sharedIndexPromise = fetch("/api/catalog/omnibox", { credentials: "same-origin" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((body: { ok?: boolean; data?: OmniboxIndex } | null) => {
+      if (body?.ok && body.data) {
+        sharedIndexCache = body.data;
+        return body.data;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      sharedIndexPromise = null;
+    });
+  return sharedIndexPromise;
+}
+
+const STATIC_DEPARTMENTS = [
+  { slug: "subscriptions", en: "AI & Subscriptions", ar: "الاشتراكات والذكاء الاصطناعي" },
+  { slug: "game-topups", en: "Games & Top-ups", ar: "الألعاب والشحن" },
+  { slug: "gift-cards", en: "Gift Cards", ar: "بطاقات الهدايا" },
+  { slug: "software-keys", en: "Software & Services", ar: "البرامج والخدمات" },
 ] as const;
 
-export function Omnibox({ variant = "full" }: { variant?: "full" | "compact" }) {
-  const { locale, t } = useI18n();
+function OmniboxSynced(props: {
+  variant?: "marketplace" | "trigger";
+  enableGlobalShortcut?: boolean;
+}) {
+  const searchParams = useSearchParams();
+  const urlQ = searchParams?.get("q") ?? "";
+  const urlCat = searchParams?.get("category") ?? "";
+  return <OmniboxInner key={`${urlQ}::${urlCat}`} initialQ={urlQ} initialCat={urlCat} {...props} />;
+}
+
+function OmniboxInner({
+  variant = "marketplace",
+  enableGlobalShortcut = false,
+  initialQ = "",
+  initialCat = "",
+}: {
+  variant?: "marketplace" | "trigger";
+  enableGlobalShortcut?: boolean;
+  initialQ?: string;
+  initialCat?: string;
+}) {
   const router = useRouter();
-  const ar = locale === "ar";
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [index, setIndex] = useState<IndexPayload | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [cursor, setCursor] = useState(0);
+  const { locale, t } = useI18n();
 
+  const [query, setQuery] = useState(initialQ);
+  const [department, setDepartment] = useState(initialCat);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalQuery, setModalQuery] = useState("");
+  const [index, setIndex] = useState<OmniboxIndex | null>(sharedIndexCache);
+  const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inlineInputRef = useRef<HTMLInputElement>(null);
+  const modalInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const requestedRef = useRef(false);
+  const listboxId = useId();
+  const modalListboxId = useId();
 
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-
-  const close = useCallback(() => {
-    setOpen(false);
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  const ensureIndex = useCallback(() => {
+    if (sharedIndexCache) {
+      setIndex(sharedIndexCache);
+      return;
+    }
+    setLoading(true);
+    void loadOmniboxIndex().then((data) => {
+      if (data) setIndex(data);
+      setLoading(false);
+    });
   }, []);
 
-  // Lazy load: people who never search never pay for the index.
-  const openSearch = useCallback(() => {
-    setOpen(true);
-    setCursor(0);
-    if (requestedRef.current) return;
-    requestedRef.current = true;
-    fetch("/api/catalog/omnibox", { headers: { accept: "application/json" } })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("failed"))))
-      .then((body) => {
-        if (body?.ok && body.data) setIndex(body.data as IndexPayload);
-        else setFailed(true);
-      })
-      .catch(() => setFailed(true));
-  }, []);
-
-  // `/` and ⌘K / Ctrl+K open the palette — never while typing in a field.
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
+    if (!enableGlobalShortcut) return;
+    function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
-      const typing =
-        target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
-      const isShortcut =
-        (event.key === "k" || event.key === "K") && (event.metaKey || event.ctrlKey);
-      const isSlash = event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey;
-
-      if (isShortcut || (isSlash && !typing)) {
+      const inField =
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        openSearch();
+        ensureIndex();
+        setModalOpen((v) => !v);
+        return;
+      }
+      if (!inField && event.key === "/") {
+        event.preventDefault();
+        ensureIndex();
+        if (inlineInputRef.current && inlineInputRef.current.offsetParent !== null) {
+          inlineInputRef.current.focus();
+          setDropdownOpen(true);
+        } else {
+          setModalOpen(true);
+        }
       }
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openSearch]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enableGlobalShortcut, ensureIndex]);
 
-  // Focus the field once the portal exists + lock nothing else on the page.
   useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [open]);
+    if (!dropdownOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [dropdownOpen]);
 
-  // Derived reset during render: a new query always starts at the first row.
-  const [lastQuery, setLastQuery] = useState(query);
-  if (query !== lastQuery) {
-    setLastQuery(query);
-    setCursor(0);
-  }
-
-  const rows = useMemo<Row[]>(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    const products: Row[] = (index?.products ?? [])
-      .filter((product) => {
-        if (!needle) return true;
-        return [
-          product.name,
-          product.nameAr,
-          product.slug,
-          product.categoryName,
-          product.categoryNameAr,
-        ]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(needle);
-      })
-      .slice(0, 24)
-      .map((product) => ({
-        key: `p:${product.slug}`,
-        href: `/products/${product.slug}`,
-        group: "products" as const,
-        title: ar && product.nameAr ? product.nameAr : product.name,
-        meta: ar && product.categoryNameAr ? product.categoryNameAr : product.categoryName,
-        icon: product.icon,
-        priceCents: product.priceCents,
-      }));
-
-    const categories: Row[] = (index?.categories ?? [])
-      .filter((category) => {
-        if (!needle) return false;
-        return [category.name, category.nameAr, category.slug]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(needle);
-      })
-      .slice(0, 6)
-      .map((category) => ({
-        key: `c:${category.slug}`,
-        href: `/products?category=${encodeURIComponent(category.slug)}`,
-        group: "categories" as const,
-        title: ar ? category.nameAr : category.name,
-        meta: `${category.productCount} ${ar ? "منتج" : "items"}`,
-        icon: category.icon,
-      }));
-
-    const offers: Row[] = QUICK_LINKS.filter((link) => {
-      if (!needle) return true;
-      return [link.en, link.ar, link.key].join(" ").toLocaleLowerCase().includes(needle);
-    }).map((link) => ({
-      key: `q:${link.key}`,
-      href: link.href,
-      group: "offers" as const,
-      title: ar ? link.ar : link.en,
-      meta: ar ? link.metaAr : link.metaEn,
-      icon: link.icon,
-    }));
-
-    // Products first when searching, quick links first on an empty query.
-    return needle ? [...products, ...categories, ...offers] : [...offers, ...products];
-  }, [index, query, ar]);
-
-  // Keep the active row inside the scrollable list.
   useEffect(() => {
-    if (!open) return;
-    const node = listRef.current?.querySelector<HTMLElement>(`[data-row-index="${cursor}"]`);
-    node?.scrollIntoView({ block: "nearest" });
-  }, [cursor, open]);
+    if (!modalOpen) return;
+    const id = window.setTimeout(() => modalInputRef.current?.focus(), 16);
+    const prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      window.clearTimeout(id);
+      document.documentElement.style.overflow = prevOverflow;
+    };
+  }, [modalOpen]);
 
-  const go = useCallback(
+  const quickRoutes = useMemo<Hit[]>(
+    () => [
+      {
+        kind: "route",
+        key: "route:products",
+        href: "/products",
+        label: t.mp.nav.all,
+        hint: t.omnibox.products,
+        icon: "◈",
+      },
+      {
+        kind: "route",
+        key: "route:offers",
+        href: "/offers",
+        label: t.mp.nav.deals,
+        hint: t.bento.dealsText,
+        icon: "✦",
+      },
+      {
+        kind: "route",
+        key: "route:orders",
+        href: "/account/orders",
+        label: t.hub.orders,
+        hint: t.hub.ordersText,
+        icon: "🔐",
+      },
+      {
+        kind: "route",
+        key: "route:wallet",
+        href: "/account/wallet",
+        label: t.hub.wallet,
+        hint: t.hub.walletText,
+        icon: "💳",
+      },
+      {
+        kind: "route",
+        key: "route:seller",
+        href: "/seller",
+        label: t.hub.seller,
+        hint: t.hub.sellerText,
+        icon: "🏪",
+      },
+    ],
+    [t],
+  );
+
+  const computeHits = useCallback(
+    (rawText: string, catFilter: string): Hit[] => {
+      const q = rawText.trim().toLocaleLowerCase();
+      if (!index) return q ? [] : quickRoutes;
+
+      const products = index.products.filter((p) => {
+        if (catFilter && p.categorySlug !== catFilter) return false;
+        if (!q) return true;
+        return (
+          p.name.toLocaleLowerCase().includes(q) ||
+          p.nameAr.toLocaleLowerCase().includes(q) ||
+          p.slug.includes(q) ||
+          p.categorySlug.includes(q)
+        );
+      });
+
+      const categories = !q
+        ? index.categories
+        : index.categories.filter(
+            (c) =>
+              c.name.toLocaleLowerCase().includes(q) ||
+              c.nameAr.toLocaleLowerCase().includes(q) ||
+              c.slug.includes(q),
+          );
+
+      const routes = !q
+        ? quickRoutes
+        : quickRoutes.filter(
+            (r) =>
+              r.kind === "route" &&
+              (r.label.toLocaleLowerCase().includes(q) || r.hint.toLocaleLowerCase().includes(q)),
+          );
+
+      const out: Hit[] = [];
+      for (const item of products.slice(0, q ? 7 : 5)) {
+        out.push({ kind: "product", key: `p:${item.slug}`, href: `/products/${item.slug}`, item });
+      }
+      if (!catFilter) {
+        for (const category of categories.slice(0, 4)) {
+          out.push({
+            kind: "category",
+            key: `c:${category.slug}`,
+            href: `/products?category=${category.slug}`,
+            category,
+          });
+        }
+      }
+      for (const r of routes.slice(0, q ? 2 : 3)) out.push(r);
+      return out;
+    },
+    [index, quickRoutes],
+  );
+
+  const inlineHits = useMemo(() => computeHits(query, department), [computeHits, query, department]);
+  const modalHits = useMemo(() => computeHits(modalQuery, ""), [computeHits, modalQuery]);
+
+  const submitCatalogSearch = useCallback(
+    (text: string, cat: string) => {
+      const sp = new URLSearchParams();
+      const trimmed = text.trim();
+      if (trimmed) sp.set("q", trimmed);
+      if (cat) sp.set("category", cat);
+      const qs = sp.toString();
+      setDropdownOpen(false);
+      setModalOpen(false);
+      router.push(qs ? `/products?${qs}` : "/products");
+    },
+    [router],
+  );
+
+  const goHit = useCallback(
     (href: string) => {
-      setOpen(false);
-      setQuery("");
+      setDropdownOpen(false);
+      setModalOpen(false);
       router.push(href);
     },
     [router],
   );
 
-  function onInputKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    setModalQuery("");
+    window.setTimeout(() => triggerRef.current?.focus(), 0);
+  }, []);
+
+  function handleListKeyDown(
+    event: React.KeyboardEvent<HTMLInputElement>,
+    hits: Hit[],
+    isModal: boolean,
+  ) {
     if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setCursor((value) => (rows.length ? (value + 1) % rows.length : 0));
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setCursor((value) => (rows.length ? (value - 1 + rows.length) % rows.length : 0));
-      return;
-    }
-    if (event.key === "Enter") {
-      const row = rows[cursor];
-      if (row) {
+      if (isModal) {
         event.preventDefault();
-        go(row.href);
+        closeModal();
+      } else if (dropdownOpen) {
+        event.preventDefault();
+        setDropdownOpen(false);
       }
+      return;
+    }
+    if (!isModal && !dropdownOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      setDropdownOpen(true);
+      ensureIndex();
+      return;
+    }
+    if (event.key === "ArrowDown" && hits.length > 0) {
+      event.preventDefault();
+      setActive((i) => (i + 1) % hits.length);
+    } else if (event.key === "ArrowUp" && hits.length > 0) {
+      event.preventDefault();
+      setActive((i) => (i - 1 + hits.length) % hits.length);
+    } else if (event.key === "Enter" && isModal) {
+      event.preventDefault();
+      const current = hits[active];
+      if (current) goHit(current.href);
+      else if (modalQuery.trim()) submitCatalogSearch(modalQuery, "");
     }
   }
 
-  const grouped = useMemo(() => {
-    const order: Row["group"][] = ["offers", "categories", "products"];
-    return order
-      .map((group) => ({ group, rows: rows.filter((row) => row.group === group) }))
-      .filter((entry) => entry.rows.length > 0);
-  }, [rows]);
+  const renderHitOption = (hit: Hit, i: number, isActive: boolean, idPrefix: string) => (
+    <li
+      key={hit.key}
+      id={`${idPrefix}-opt-${i}`}
+      role="option"
+      aria-selected={isActive}
+      onMouseEnter={() => setActive(i)}
+      onMouseDown={(e) => {
+        e.preventDefault();
+        goHit(hit.href);
+      }}
+      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs sm:text-sm ${
+        isActive ? "bg-hover text-foreground" : "text-foreground/90"
+      }`}
+    >
+      {hit.kind === "product" && (
+        <>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-edge bg-raised text-base"
+            >
+              {hit.item.icon}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{locName(hit.item, locale)}</span>
+              <span className="block truncate text-[0.7rem] text-muted">
+                {locale === "ar" ? hit.item.categoryNameAr : hit.item.categoryName}
+              </span>
+            </span>
+          </span>
+          <span className="shrink-0 font-extrabold tabular-nums text-foreground">
+            {formatCents(hit.item.priceCents, locale)}
+          </span>
+        </>
+      )}
+      {hit.kind === "category" && (
+        <>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-edge bg-raised text-base"
+            >
+              {hit.category.icon}
+            </span>
+            <span className="truncate font-semibold">{locName(hit.category, locale)}</span>
+          </span>
+          <span className="badge-neutral shrink-0">{t.omnibox.categories}</span>
+        </>
+      )}
+      {hit.kind === "route" && (
+        <>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-edge bg-raised text-sm"
+            >
+              {hit.icon}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{hit.label}</span>
+              <span className="block truncate text-[0.7rem] text-muted">{hit.hint}</span>
+            </span>
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-xs text-muted">↵</span>
+        </>
+      )}
+    </li>
+  );
 
-  const activeId = rows[cursor] ? `omnibox-row-${rows[cursor].key.replace(/[^a-zA-Z0-9-]/g, "-")}` : undefined;
+  const activeModalKey = modalHits[active] ? `${modalListboxId}-opt-${active}` : undefined;
+  const activeInlineKey =
+    dropdownOpen && inlineHits[active] ? `${listboxId}-opt-${active}` : undefined;
 
-  const trigger =
-    variant === "full" ? (
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={openSearch}
-        data-testid="omnibox-trigger"
-        aria-haspopup="dialog"
-        aria-label={t.omnibox.open}
-        className="group flex h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-edge bg-[var(--input-bg)] px-3 text-start text-sm text-muted transition-colors duration-200 hover:border-champagne/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-      >
-        <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
-          <circle cx="11" cy="11" r="7" />
-          <path strokeLinecap="round" d="m20 20-4-4" />
-        </svg>
-        <span className="truncate">{t.omnibox.placeholder}</span>
-        <kbd className="ms-auto hidden shrink-0 rounded-md border border-edge bg-raised/70 px-1.5 py-0.5 font-mono text-[0.65rem] text-muted lg:inline">
-          ⌘K
-        </kbd>
-      </button>
-    ) : (
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={openSearch}
-        data-testid="omnibox-trigger"
-        aria-haspopup="dialog"
-        aria-label={t.omnibox.open}
-        className="tap rounded-xl text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-      >
-        <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
-          <circle cx="11" cy="11" r="7" />
-          <path strokeLinecap="round" d="m20 20-4-4" />
-        </svg>
-      </button>
-    );
-
-  const dialog = open ? (
-    <div className="fixed inset-0 z-[85]">
-      <button
-        type="button"
-        aria-label={t.omnibox.close}
-        tabIndex={-1}
-        onClick={close}
-        className="absolute inset-0 cursor-default bg-black/65 backdrop-blur-[3px]"
-      />
+  const dialog = modalOpen ? (
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center p-3 pt-[9vh] sm:p-6 sm:pt-[12vh]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.omnibox.dialogTitle}
+    >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t.omnibox.dialogTitle}
-        data-testid="omnibox"
-        dir={ar ? "rtl" : "ltr"}
-        className="command-panel absolute inset-x-0 top-[6vh] mx-auto flex max-h-[80vh] w-[min(94vw,46rem)] flex-col overflow-hidden shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]"
-      >
-        <div className="flex items-center gap-2 border-b border-edge px-3 py-2.5">
-          <svg aria-hidden="true" className="h-5 w-5 shrink-0 text-champagne" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
-            <circle cx="11" cy="11" r="7" />
-            <path strokeLinecap="round" d="m20 20-4-4" />
-          </svg>
+        aria-hidden="true"
+        onClick={closeModal}
+        className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+      />
+      <div className="command-panel enter-pop relative z-10 w-full max-w-xl overflow-hidden text-foreground">
+        <div className="flex items-center gap-2.5 border-b border-edge px-3.5 py-2.5">
+          <span aria-hidden="true" className="text-sm text-muted">⌕</span>
           <input
-            ref={inputRef}
-            data-testid="omnibox-input"
-            type="text"
+            ref={modalInputRef}
+            type="search"
+            value={modalQuery}
+            onChange={(e) => {
+              setModalQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => handleListKeyDown(e, modalHits, true)}
             role="combobox"
-            aria-expanded={rows.length > 0}
-            aria-controls="omnibox-list"
+            aria-expanded="true"
+            aria-controls={modalListboxId}
+            aria-activedescendant={activeModalKey}
             aria-autocomplete="list"
-            aria-activedescendant={activeId}
-            aria-label={t.omnibox.open}
-            autoComplete="off"
-            spellCheck={false}
             placeholder={t.omnibox.placeholder}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={onInputKeyDown}
-            className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base text-foreground outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-foreground outline-none placeholder:text-muted"
           />
+          {modalQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setModalQuery("");
+                setActive(0);
+                modalInputRef.current?.focus();
+              }}
+              aria-label={t.mp.header.searchClear}
+              className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-foreground"
+            >
+              ✕
+            </button>
+          )}
           <button
             type="button"
-            onClick={close}
+            onClick={closeModal}
             aria-label={t.omnibox.close}
-            className="tap rounded-lg text-muted transition-colors hover:text-foreground"
+            className="tap rounded-md border border-edge px-2.5 text-xs font-semibold text-muted hover:text-foreground"
           >
-            <span aria-hidden="true">✕</span>
+            Esc
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-          {failed ? (
-            <p className="px-3 py-6 text-sm text-muted">{t.omnibox.unavailable}</p>
-          ) : !index ? (
-            <p className="px-3 py-6 text-sm text-muted">{t.omnibox.loading}</p>
-          ) : rows.length === 0 ? (
-            <div className="px-3 py-8 text-center">
-              <p className="text-sm font-semibold">
-                {t.omnibox.empty.replace("{q}", query.trim())}
-              </p>
-              <p className="mt-1 text-xs text-muted">{t.omnibox.emptyHint}</p>
-            </div>
-          ) : (
-            <ul ref={listRef} id="omnibox-list" role="listbox" aria-label={t.omnibox.results} className="space-y-1">
-              {grouped.map((group) => (
-                <li key={group.group} role="presentation">
-                  <p className="px-2.5 pb-1 pt-2 text-[0.65rem] font-bold uppercase text-muted">
-                    {t.omnibox[group.group]}
-                  </p>
-                  <ul role="presentation" className="space-y-0.5">
-                    {group.rows.map((row) => {
-                      const index = rows.indexOf(row);
-                      const isActive = index === cursor;
-                      return (
-                        <li key={row.key} role="presentation">
-                          <button
-                            type="button"
-                            role="option"
-                            id={`omnibox-row-${row.key.replace(/[^a-zA-Z0-9-]/g, "-")}`}
-                            data-row-index={index}
-                            aria-selected={isActive}
-                            onMouseEnter={() => setCursor(index)}
-                            onClick={() => go(row.href)}
-                            className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start transition-colors duration-150 ${
-                              isActive ? "bg-champagne/10 text-foreground" : "text-foreground/90 hover:bg-hover"
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-edge bg-raised/60 text-lg"
-                            >
-                              {row.icon}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold">{row.title}</span>
-                              <span className="block truncate text-xs text-muted">{row.meta}</span>
-                            </span>
-                            {typeof row.priceCents === "number" && (
-                              <span className="shrink-0 text-sm font-bold tabular-nums text-champagne">
-                                {formatCents(row.priceCents, locale)}
-                              </span>
-                            )}
-                            <span aria-hidden="true" className="shrink-0 text-muted">
-                              {ar ? "‹" : "›"}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+        <ul
+          id={modalListboxId}
+          role="listbox"
+          aria-label={t.omnibox.results}
+          className="max-h-[min(62vh,24rem)] overflow-y-auto p-2"
+        >
+          {loading && modalHits.length === 0 && (
+            <li className="px-3 py-6 text-center text-xs text-muted">{t.omnibox.loading}</li>
           )}
-        </div>
+          {!loading && modalHits.length === 0 && (
+            <li className="px-3 py-6 text-center text-xs text-muted">
+              <p>{fill(t.omnibox.empty, { q: modalQuery.trim() })}</p>
+              <p className="mt-1 text-[0.7rem]">{t.omnibox.emptyHint}</p>
+              {modalQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => submitCatalogSearch(modalQuery, "")}
+                  className="btn-primary mt-3 px-4 py-1.5 text-xs"
+                >
+                  {t.omnibox.seeAll}: “{modalQuery.trim()}”
+                </button>
+              )}
+            </li>
+          )}
+          {modalHits.map((hit, i) => renderHitOption(hit, i, i === active, modalListboxId))}
+        </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge px-3 py-2 text-[0.7rem] text-muted">
-          <span className="hidden sm:inline">{t.omnibox.hintKeys}</span>
-          <button type="button" onClick={() => go("/products")} className="font-semibold text-primary hover:underline">
-            {t.omnibox.seeAll} {ar ? "←" : "→"}
-          </button>
+        <div className="flex items-center justify-between gap-2 border-t border-edge bg-raised/60 px-3.5 py-2 text-[0.68rem] text-muted">
+          <span>{t.omnibox.hintKeys}</span>
+          {modalQuery.trim() ? (
+            <button
+              type="button"
+              onClick={() => submitCatalogSearch(modalQuery, "")}
+              className="font-semibold text-primary hover:underline"
+            >
+              {t.omnibox.seeAll} →
+            </button>
+          ) : (
+            <span>E-Vora</span>
+          )}
         </div>
       </div>
     </div>
   ) : null;
 
+  if (variant === "trigger") {
+    return (
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => {
+            ensureIndex();
+            setModalOpen(true);
+          }}
+          aria-label={t.omnibox.open}
+          className="tap group flex items-center gap-2 rounded-lg border border-edge bg-card px-3 py-1.5 text-xs text-muted hover:text-foreground"
+        >
+          <span aria-hidden="true">⌕</span>
+          <span>{t.omnibox.open}</span>
+        </button>
+        {typeof document !== "undefined" && dialog ? createPortal(dialog, document.body) : null}
+      </>
+    );
+  }
+
   return (
-    <>
-      {trigger}
-      {mounted && dialog ? createPortal(dialog, document.body) : null}
-    </>
+    <div ref={containerRef} className="relative w-full min-w-0">
+      <form
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitCatalogSearch(query, department);
+        }}
+        className="mp-search-shell h-10 sm:h-11"
+      >
+        <select
+          value={department}
+          onChange={(e) => {
+            setDepartment(e.target.value);
+            setActive(0);
+          }}
+          aria-label={t.mp.header.searchCategoryAria}
+          className="mp-search-cat max-w-[5.75rem] shrink-0 truncate sm:max-w-[9.5rem]"
+        >
+          <option value="">{t.mp.header.allCategories}</option>
+          {STATIC_DEPARTMENTS.map((d) => (
+            <option key={d.slug} value={d.slug}>
+              {locale === "ar" ? d.ar : d.en}
+            </option>
+          ))}
+        </select>
+
+        <input
+          ref={inlineInputRef}
+          type="search"
+          value={query}
+          onFocus={() => {
+            ensureIndex();
+            setDropdownOpen(true);
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+            ensureIndex();
+            setDropdownOpen(true);
+          }}
+          onKeyDown={(e) => handleListKeyDown(e, inlineHits, false)}
+          role="combobox"
+          aria-expanded={dropdownOpen}
+          aria-controls={listboxId}
+          aria-activedescendant={activeInlineKey}
+          aria-autocomplete="list"
+          aria-label={t.mp.header.searchInputAria}
+          placeholder={t.mp.header.searchPlaceholder}
+          className="min-w-0 flex-1 bg-transparent px-2.5 text-xs text-[#0f1111] outline-none placeholder:text-neutral-500 sm:px-3 sm:text-sm"
+        />
+
+        {query.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setActive(0);
+              inlineInputRef.current?.focus();
+            }}
+            aria-label={t.mp.header.searchClear}
+            className="inline-flex shrink-0 items-center justify-center px-2 text-xs font-bold text-neutral-500 hover:text-neutral-900"
+          >
+            ✕
+          </button>
+        )}
+
+        <button
+          type="submit"
+          aria-label={t.mp.header.searchSubmit}
+          className="mp-search-btn shrink-0"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            className="h-4 w-4 sm:h-5 sm:w-5"
+          >
+            <circle cx="8.75" cy="8.75" r="5.5" />
+            <path d="M13 13l4.25 4.25" strokeLinecap="round" />
+          </svg>
+        </button>
+      </form>
+
+      {dropdownOpen && (
+        <div className="mp-card absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden border border-edge bg-card text-foreground shadow-xl">
+          <div className="flex items-center justify-between border-b border-edge bg-raised/60 px-3 py-1.5 text-[0.68rem] font-semibold text-muted">
+            <span>{t.mp.header.quickSearchHint}</span>
+            <span className="hidden font-mono sm:inline">{t.omnibox.shortcut}</span>
+          </div>
+          <ul
+            id={listboxId}
+            role="listbox"
+            aria-label={t.omnibox.results}
+            className="max-h-80 overflow-y-auto p-1.5"
+          >
+            {loading && inlineHits.length === 0 && (
+              <li className="px-3 py-5 text-center text-xs text-muted">{t.omnibox.loading}</li>
+            )}
+            {!loading && inlineHits.length === 0 && (
+              <li className="px-3 py-5 text-center text-xs text-muted">
+                <p>{fill(t.omnibox.empty, { q: query.trim() })}</p>
+                <p className="mt-1 text-[0.7rem]">{t.omnibox.emptyHint}</p>
+                {query.trim() && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      submitCatalogSearch(query, department);
+                    }}
+                    className="btn-primary mt-2.5 px-3.5 py-1.5 text-xs"
+                  >
+                    {t.omnibox.seeAll}: “{query.trim()}”
+                  </button>
+                )}
+              </li>
+            )}
+            {inlineHits.map((hit, i) => renderHitOption(hit, i, i === active, listboxId))}
+          </ul>
+        </div>
+      )}
+
+      {typeof document !== "undefined" && dialog ? createPortal(dialog, document.body) : null}
+    </div>
+  );
+}
+
+export function Omnibox(props: {
+  variant?: "marketplace" | "trigger";
+  enableGlobalShortcut?: boolean;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mp-search-shell h-10 items-center px-3 text-xs text-neutral-500 sm:h-11">
+          …
+        </div>
+      }
+    >
+      <OmniboxSynced {...props} />
+    </Suspense>
   );
 }

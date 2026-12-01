@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { getCategories, getFilteredProducts } from "@/lib/catalog";
+import {
+  getActivePublicPromos,
+  getCategoriesWithCounts,
+  getFilteredProducts,
+  type ProductFilters as Filters,
+} from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
-import { ProductFilters } from "@/components/product-filters";
-import { Reveal } from "@/components/reveal";
+import {
+  ProductCatalogToolbar,
+  ProductFiltersSidebar,
+} from "@/components/product-filters";
+import { CompareProductsTray, RecentlyViewedShelf } from "@/components/shopper-lists";
+import { BreadcrumbNav, EmptyStateBox } from "@/components/ui/marketplace";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locName } from "@/lib/i18n/dictionary";
 
@@ -14,102 +22,113 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t.meta.productsTitle,
     description: t.meta.productsDescription,
-    openGraph: {
-      title: `${t.meta.productsTitle} · E-Vora`,
-      description: t.meta.productsDescription,
-      siteName: "E-Vora",
-      type: "website",
-    },
-    twitter: {
-      card: "summary",
-      title: `${t.meta.productsTitle} · E-Vora`,
-      description: t.meta.productsDescription,
-    },
   };
 }
 
-type SearchParams = Promise<{
-  q?: string | string[];
-  category?: string | string[];
-  sort?: string | string[];
-}>;
-
-export default async function ProductsPage(props: {
-  searchParams: SearchParams;
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Filters>;
 }) {
-  const searchParams = await props.searchParams;
-  const [{ locale, t }, { rows, applied }, categories] = await Promise.all([
+  const params = await searchParams;
+  const [categories, { rows, applied }, promos, { locale, t }] = await Promise.all([
+    getCategoriesWithCounts(),
+    getFilteredProducts(params),
+    getActivePublicPromos(),
     getI18n(),
-    getFilteredProducts(searchParams),
-    getCategories(),
   ]);
 
-  const activeCategory = categories.find((c) => c.slug === applied.category);
+  const activeCat = categories.find((c) => c.slug === applied.category);
+  const topPromoCode = promos[0]?.code;
+
+  const breadcrumbItems = [
+    { label: t.nav.home, href: "/" },
+    { label: t.nav.products, href: activeCat ? "/products" : undefined },
+    ...(activeCat ? [{ label: locName(activeCat, locale) }] : []),
+  ];
 
   return (
-    <div className="shell py-8 sm:py-10">
-      <div className="mb-8">
-        <p className="eyebrow mb-3">{t.nav.products} · E‑VORA</p>
-        <h1 className="title-luxe text-3xl sm:text-4xl">
-          {activeCategory ? (
-            <>
-              {activeCategory.icon} {locName(activeCategory, locale)}
-            </>
-          ) : (
-            <>
-              {t.products.allTitle}{" "}
-              <span className="text-gradient-dawn">{t.products.allAccent}</span>
-            </>
-          )}
+    <div className="shell py-5 sm:py-7">
+      <BreadcrumbNav items={breadcrumbItems} ariaLabel="Breadcrumb" />
+
+      <div className="mb-4">
+        <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+          {activeCat
+            ? locName(activeCat, locale)
+            : applied.q
+              ? `${t.nav.products}: “${applied.q}”`
+              : applied.deals
+                ? t.mp.home.todaysDeals
+                : `${t.products.allTitle} ${t.products.allAccent}`}
         </h1>
-        <p className="mt-2 text-sm text-muted">
-          {rows.length === 1
-            ? t.products.countOne
-            : fill(t.products.count, { count: rows.length })}
-          {applied.q && (
-            <>
-              {" "}
-              {fill(t.products.matching, { q: applied.q })}
-            </>
+        <p className="mt-0.5 text-xs text-muted">
+          {fill(
+            rows.length === 1 ? t.products.countOne : t.products.count,
+            { count: rows.length },
           )}
+          {applied.q ? ` ${fill(t.products.matching, { q: applied.q })}` : ""}
         </p>
       </div>
 
-      <div className="mb-6 rounded-2xl border border-amber-500/25 bg-amber-500/[0.055] px-4 py-3 text-sm leading-6 text-muted"><strong className="text-foreground">{locale === "ar" ? "كتالوج للمعاينة فقط" : "Demo catalogue only"}.</strong>{" "}{locale === "ar" ? "المنتجات والأسعار المعروضة للتوضيح؛ الشراء والدفع وتسليم الأكواد غير مفعّلين." : "Products and prices are illustrative. Purchasing, payment and code delivery are disabled."}</div>
+      {/* Two-Column Marketplace Catalog Layout: Left Facets Sidebar + Right Results */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Desktop Facets Sidebar */}
+        <aside
+          aria-label={t.mp.catalog.sidebarTitle}
+          className="mp-card hidden p-4 lg:sticky lg:top-28 lg:col-span-3 lg:block"
+        >
+          <ProductFiltersSidebar categories={categories} applied={applied} />
+        </aside>
 
-      <Suspense>
-        <ProductFilters
-          categories={categories.map((c) => ({
-            slug: c.slug,
-            name: locName(c, locale),
-            icon: c.icon,
-          }))}
-          applied={applied}
-        />
-      </Suspense>
+        {/* Right Main Listing Area */}
+        <div className="min-w-0 lg:col-span-9">
+          <ProductCatalogToolbar
+            categories={categories}
+            applied={applied}
+            resultCount={rows.length}
+          />
 
-      {rows.length === 0 ? (
-        <div className="glass-card mt-8 p-12 text-center">
-          <p className="text-4xl" aria-hidden>🔍</p>
-          <h2 className="mt-4 text-lg font-semibold">{t.products.emptyTitle}</h2>
-          <p className="mt-1 text-sm text-muted">{t.products.emptyText}</p>
+          {/* Client Product Comparison Tray (visible when shopper selects >= 1 item) */}
+          <CompareProductsTray />
+
+          {rows.length === 0 ? (
+            <EmptyStateBox
+              icon="🔎"
+              title={t.products.emptyTitle}
+              description={t.products.emptyText}
+              actionHref="/products"
+              actionLabel={t.filters.clear}
+            />
+          ) : applied.view === "list" ? (
+            <div className="space-y-3">
+              {rows.map(({ product, categoryName, categoryNameAr }) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  categoryName={categoryName}
+                  categoryNameAr={categoryNameAr}
+                  dealCode={topPromoCode}
+                  layout="list"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              {rows.map(({ product, categoryName, categoryNameAr }) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  categoryName={categoryName}
+                  categoryNameAr={categoryNameAr}
+                  dealCode={topPromoCode}
+                />
+              ))}
+            </div>
+          )}
+
+          <RecentlyViewedShelf />
         </div>
-      ) : (
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-5">
-          {rows.map(({ product, categoryName, categoryNameAr }, index) => (
-            <Reveal key={product.id} delay={Math.min(index, 8) * 55} className="h-full">
-              <ProductCard
-                product={product}
-                locale={locale}
-                categoryName={locName(
-                  { name: categoryName, nameAr: categoryNameAr },
-                  locale,
-                )}
-              />
-            </Reveal>
-          ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

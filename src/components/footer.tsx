@@ -1,101 +1,143 @@
-import Link from "next/link";
-import { getCategories } from "@/lib/catalog";
-import { getI18n } from "@/lib/i18n/server";
-import { fill, locName } from "@/lib/i18n/dictionary";
-import { staticPages } from "@/lib/i18n/static-pages";
+"use client";
 
-export async function Footer() {
-  const [{ locale, t }, categories] = await Promise.all([
-    getI18n(),
-    getCategories().catch(() => []),
-  ]);
-  const links = staticPages[locale].footerLinks;
+import Link from "next/link";
+import { fill } from "@/lib/i18n/dictionary";
+import { staticPages } from "@/lib/i18n/static-pages";
+import { useI18n } from "./locale-provider";
+
+export function Footer() {
+  const { locale, t } = useI18n();
+  const info = staticPages[locale].footerLinks;
+  const year = new Date().getFullYear();
 
   return (
-    <footer className="relative mt-20 border-t border-edge bg-gradient-to-b from-transparent to-canvas/70">
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-champagne/30 to-transparent" />
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
+    <footer className="mt-16 border-t border-edge bg-card text-sm text-muted">
+      {/* Back to top bar (Amazon marketplace pattern) */}
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        className="mp-header-sub block w-full py-2.5 text-center text-xs font-bold text-slate-200 transition hover:brightness-110"
+      >
+        ↑ E-Vora Marketplace
+      </button>
+
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="lg:col-span-4">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary-dim text-sm font-black text-white shadow-[0_8px_18px_-12px_rgba(239,68,68,0.9)] ring-1 ring-inset ring-white/20">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-primary to-primary-dim text-sm font-black text-white">
                 E
               </span>
-              <span className="font-extrabold">
-                E<span className="text-primary">-Vora</span>
-              </span>
+              <span className="text-base font-black text-foreground">E-Vora</span>
+              <span className="badge-champagne">{t.footer.statusMono}</span>
             </div>
-            <p className="mt-4 text-sm text-muted leading-relaxed">
-              {t.footer.tagline}
-            </p>
+            <p className="mt-3 max-w-sm text-xs leading-relaxed text-muted">{t.footer.tagline}</p>
+
+            <div className="mt-4 flex flex-wrap gap-1.5 text-[0.7rem]">
+              <span className="badge-neutral">🔒 CSRF + Nonce CSP</span>
+              <span className="badge-neutral">🛡️ AES-256-GCM Vault</span>
+              <span className="badge-neutral">⚖️ Escrow Protection</span>
+            </div>
           </div>
 
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">{t.footer.shop}</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
+          <div className="lg:col-span-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+              {t.footer.shop}
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs">
               <li>
-                <Link href="/products" className="hover:text-primary transition-colors">
+                <Link href="/products" className="transition hover:text-primary hover:underline">
                   {t.footer.allProducts}
                 </Link>
               </li>
-              {categories.map((c) => (
-                <li key={c.id}>
-                  <Link
-                    href={`/products?category=${encodeURIComponent(c.slug)}`}
-                    className="hover:text-primary transition-colors"
-                  >
-                    {c.icon} {locName(c, locale)}
-                  </Link>
-                </li>
-              ))}
               <li>
-                <Link href="/products?sort=rating" className="hover:text-primary transition-colors">
-                  {t.footer.topRated}
+                <Link href="/offers" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.deals}
+                </Link>
+              </li>
+              <li>
+                <Link href="/products?category=subscriptions" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.aiSubs}
+                </Link>
+              </li>
+              <li>
+                <Link href="/products?category=game-topups" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.gamesTopups}
+                </Link>
+              </li>
+              <li>
+                <Link href="/seller" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.sellOnEvora}
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">{links.heading}</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              <li><Link href="/about" className="transition-colors duration-200 hover:text-champagne">{links.about}</Link></li>
-              <li><Link href="/faq" className="transition-colors duration-200 hover:text-champagne">{links.faq}</Link></li>
-              <li><Link href="/contact" className="transition-colors duration-200 hover:text-champagne">{links.contact}</Link></li>
-              <li><Link href="/policies/privacy" className="transition-colors duration-200 hover:text-champagne">{links.privacy}</Link></li>
-              <li><Link href="/policies/terms" className="transition-colors duration-200 hover:text-champagne">{links.terms}</Link></li>
-              <li><Link href="/policies/delivery-refunds" className="transition-colors duration-200 hover:text-champagne">{links.deliveryRefunds}</Link></li>
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+              {info.heading}
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs">
+              <li>
+                <Link href="/about" className="transition hover:text-primary hover:underline">
+                  {info.about}
+                </Link>
+              </li>
+              <li>
+                <Link href="/faq" className="transition hover:text-primary hover:underline">
+                  {info.faq}
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="transition hover:text-primary hover:underline">
+                  {info.contact}
+                </Link>
+              </li>
+              <li>
+                <Link href="/support-bot" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.support}
+                </Link>
+              </li>
             </ul>
           </div>
 
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">{t.footer.trust}</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              {t.footer.trustItems.map((item) => (
-                <li key={item} className="flex items-center gap-2">
-                  <span className="text-success">✓</span> {item}
-                </li>
-              ))}
+          <div className="lg:col-span-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+              {t.footer.trust}
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs">
+              <li>
+                <Link href="/policies/privacy" className="transition hover:text-primary hover:underline">
+                  {info.privacy}
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/terms" className="transition hover:text-primary hover:underline">
+                  {info.terms}
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/delivery-refunds" className="transition hover:text-primary hover:underline">
+                  {info.deliveryRefunds}
+                </Link>
+              </li>
+              <li>
+                <Link href="/account" className="transition hover:text-primary hover:underline">
+                  {t.nav.account}
+                </Link>
+              </li>
+              <li>
+                <Link href="/account/orders" className="transition hover:text-primary hover:underline">
+                  {t.mp.orders.centerTitle}
+                </Link>
+              </li>
             </ul>
-          </div>
-
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">{t.footer.status}</h3>
-            <div className="mt-4 space-y-3">
-              <span className="badge-green">
-                <span className="h-1.5 w-1.5 rounded-full bg-success shadow-[0_0_8px_2px_color-mix(in_srgb,var(--accent-green)_35%,transparent)]" />
-                {t.footer.operational}
-              </span>
-              <p className="text-xs text-muted font-mono">{t.footer.statusMono}</p>
-            </div>
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-edge pt-6 sm:flex-row">
-          <p className="text-xs text-muted">
-            {fill(t.footer.copyright, { year: new Date().getFullYear() })}
-          </p>
-          <p className="text-xs text-muted font-mono">{t.footer.builtNote}</p>
+        <div className="mt-8 flex flex-col items-start justify-between gap-2 border-t border-edge pt-5 text-xs text-muted sm:flex-row sm:items-center">
+          <p>{fill(t.footer.copyright, { year })}</p>
+          <p className="text-[0.72rem]">{t.footer.operational}</p>
         </div>
       </div>
     </footer>
