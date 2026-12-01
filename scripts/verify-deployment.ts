@@ -40,11 +40,45 @@ type Report = {
   failures: string[];
 };
 
+/**
+ * Every error code reachable through `cause` and `errors`.
+ *
+ * A dual-stack connect failure arrives as an `AggregateError` with no message of
+ * its own, so the useful codes live on the children. Reporting the set keeps a
+ * failure diagnosable without printing a connection string or a secret.
+ */
+function errorCodes(error: unknown): string[] {
+  const codes: string[] = [];
+  const visited = new Set<object>();
+
+  const walk = (current: unknown) => {
+    if (!current || typeof current !== "object" || visited.has(current)) return;
+    visited.add(current);
+    const node = current as { code?: unknown; errors?: unknown[]; cause?: unknown };
+    if (typeof node.code === "string" && node.code.length <= 24) codes.push(node.code);
+    if (Array.isArray(node.errors)) node.errors.forEach(walk);
+    walk(node.cause);
+  };
+
+  walk(error);
+  return [...new Set(codes)];
+}
+
 /** A coarse label for an error, so a failure is diagnosable without leaking it. */
 function classify(error: unknown): string {
-  const candidate = error as { code?: unknown; message?: unknown } | null;
+  const candidate = error as { code?: unknown; message?: unknown; name?: unknown } | null;
   if (candidate && typeof candidate.code === "string" && candidate.code.length <= 12) {
     return `postgres:${candidate.code}`;
+  }
+  const codes = errorCodes(error);
+  if (codes.length > 0) {
+    const known = codes.find((code) =>
+      /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE)$/.test(code),
+    );
+    return known ? `network:${known}` : `network:${codes[0]}`;
+  }
+  if (candidate && typeof candidate.name === "string" && candidate.name.length <= 32) {
+    return `error:${candidate.name}`;
   }
   const message = candidate && typeof candidate.message === "string" ? candidate.message : "";
   if (/not set|not configured|missing|invalid configuration/i.test(message)) return "not-configured";
@@ -54,6 +88,8 @@ function classify(error: unknown): string {
   if (/password|authentication|SASL|SCRAM/i.test(message)) return "authentication";
   if (/certificate|self signed|SSL|TLS/i.test(message)) return "tls";
   if (/tenant|project.*not found/i.test(message)) return "pooler-tenant";
+  if (/connection terminated|socket hang up|server closed/i.test(message)) return "connection-terminated";
+  if (/does not support SSL|ssl off/i.test(message)) return "tls-disabled";
   return "unknown";
 }
 
