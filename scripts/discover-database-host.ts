@@ -171,6 +171,41 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
   }
 }
 
+/**
+ * Whether a tenant is registered in a Supavisor cluster can be read without a
+ * password: an unknown tenant is answered with "Tenant or user not found", a
+ * known one with an authentication error. Probing a known-good project this way
+ * separates "this project is not pooled anywhere" from "the hostname is wrong".
+ */
+async function tenantCheck(ref: string, host: string, port: number) {
+  const pool = new Pool({
+    host,
+    port,
+    user: `postgres.${ref}`,
+    password: "not-a-password",
+    database: "postgres",
+    max: 1,
+    connectionTimeoutMillis: 8000,
+    ssl: { rejectUnauthorized: false },
+  });
+
+  try {
+    await pool.query("select 1");
+    return { ref, host, tenant: "authenticated-with-dummy" };
+  } catch (error) {
+    const candidate = error as { message?: unknown };
+    const message = typeof candidate.message === "string" ? candidate.message : "";
+    const tenant = /tenant|not found/i.test(message)
+      ? "absent"
+      : /password|authentication|SASL|SCRAM/i.test(message)
+        ? "present"
+        : "unknown";
+    return { ref, host, tenant };
+  } finally {
+    await pool.end().catch(() => undefined);
+  }
+}
+
 async function main() {
   const connectionString = resolveDatabaseUrl();
   const connectionUrl = new URL(connectionString);
@@ -181,15 +216,31 @@ async function main() {
   }
 
   const winner = results.find((result) => result.ok);
-  // Endpoints that do not exist resolve in milliseconds; only list the ones that
-  // actually answered, plus a count of the ones that did not.
-  const answered = results.filter((result) => !String(result.reason ?? "").includes("ENOTFOUND"));
+  // Report the endpoints that matter: a region sweep of 34 hosts is noise once
+  // every one of them answered the same way.
+  const interesting = results.filter((result) =>
+    /direct|us-east-1|sni|root|ref|plain|dot|co$/.test(result.label),
+  );
+
+  const altRef = process.env.ALT_PROJECT_REF?.trim();
+  const altRegions = (process.env.ALT_PROJECT_REGION?.trim() || "eu-west-2").split(",");
+  const altTenants = altRef
+    ? await Promise.all(
+        altRegions.flatMap((region) =>
+          ["aws-0", "aws-1"].map((cluster) =>
+            tenantCheck(altRef, `${cluster}-${region}.pooler.supabase.com`, 6543),
+          ),
+        ),
+      )
+    : [];
+
   console.log(
     `database-discovery ${JSON.stringify({
       ok: Boolean(winner),
       working: winner ? { host: winner.label, user: winner.user } : null,
-      answered,
-      silent: results.length - answered.length,
+      answered: interesting,
+      silent: results.length - results.filter((result) => !String(result.reason ?? "").includes("ENOTFOUND")).length,
+      altTenants: altTenants.length > 0 ? altTenants : undefined,
     })}`,
   );
   process.exit(winner ? 0 : 1);
