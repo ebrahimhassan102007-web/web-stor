@@ -278,6 +278,13 @@ provided` — an error that looks like a dead endpoint but is only a missing suf
 only endpoint reachable from a Vercel function: the direct host
 (`db.<ref>.supabase.co`) is IPv6-only and Vercel's runtime has no IPv6 egress.
 
+Every mutation is origin-checked against `APP_ORIGIN` **and** the hostnames Vercel
+reports for the deployment (`VERCEL_URL`, `VERCEL_BRANCH_URL`,
+`VERCEL_PROJECT_PRODUCTION_URL`). Vercel serves one deployment on several
+hostnames; trusting `APP_ORIGIN` alone makes sign-in, cart and checkout fail with
+a CSRF rejection whenever a reviewer opens a different one of them. Matching is
+exact, so a look-alike host is still refused.
+
 The Supabase project created for this work, `web-stor-preview`
 (`twtdrdogzwaptbsdenst`, `us-east-1`), is **not usable from Vercel yet**: it holds
 the same schema and seed, but Supavisor has no tenant registered for it in any
