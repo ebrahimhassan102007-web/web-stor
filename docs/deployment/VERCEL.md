@@ -271,7 +271,10 @@ Production:
 
 `DATABASE_URL` is a Supavisor pooler URL (`aws-0-eu-west-2.pooler.supabase.com:6543`)
 with a dedicated, least-privilege login (`evora_app`, granted per-table policies so
-the row security added in `0011` does not hide the catalogue). The pooler is the
+the row security added in `0011` does not hide the catalogue). The login must be
+written `evora_app.biyhimmuknwumghuhjos`: Supavisor reads the project ref out of the
+username and rejects a bare role with `(ENOIDENTIFIER) no tenant identifier
+provided` — an error that looks like a dead endpoint but is only a missing suffix. The pooler is the
 only endpoint reachable from a Vercel function: the direct host
 (`db.<ref>.supabase.co`) is IPv6-only and Vercel's runtime has no IPv6 egress.
 
