@@ -266,7 +266,7 @@ Production:
 | Git | same repository, Production Branch `main`, Preview Branch `arena/35704321-web-stor` |
 | Database | Supabase project `web-stor-preview` (`twtdrdogzwaptbsdenst`), migrations `0000`–`0011` applied, catalogue seeded |
 | Integrations | none — no Neon store is attached, so nothing can fail to provision |
-| Build | `npm run verify:deployment && npm run build` |
+| Build | `npm run build`, with `VERIFY_DEPLOYMENT=1` set so npm's `prebuild` hook runs the probe first |
 | Install | `npm ci --include=dev`, Node 22.x (`engines.node`) |
 
 `DATABASE_URL` is a Supavisor pooler URL (`aws-0-us-east-1.pooler.supabase.com:6543`),
@@ -285,8 +285,14 @@ URL. `scripts/verify-deployment.ts` runs the homepage's actual data path —
 `getActivePublicPromos()` — from the deployment's own region and credentials,
 prints counts and booleans only, and exits non-zero when any of it is unhealthy.
 
-Because it runs in front of `next build`, a deployment with an unreachable or
-empty database now fails loudly at build time instead of serving a 500.
+It runs from npm's `prebuild` hook, which fires before `next build` on every
+path — Vercel ignores a custom Build Command for deployments created through the
+API and always runs the framework default, so the hook is the only reliable
+place. The hook no-ops unless `VERIFY_DEPLOYMENT=1` is set, which keeps CI,
+local builds and any project that has not opted in building without a database.
+
+With the flag on, a deployment with an unreachable or empty database fails
+loudly at build time instead of serving a 500.
 `GET /api/health` answers the same question at runtime for anyone with the URL.
 
 ```bash

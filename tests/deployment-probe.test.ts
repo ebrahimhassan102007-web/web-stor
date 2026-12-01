@@ -45,3 +45,21 @@ test("the deployment probe never prints configuration or credentials", () => {
   // Errors are reduced to a coarse label before they reach the log.
   assert.match(source, /function classify\(/);
 });
+
+test("the prebuild hook is opt-in and fails closed", () => {
+  const hook = readFileSync("scripts/prebuild-verify.mjs", "utf8");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+
+  // npm runs prebuild before build on every path, which is why the probe lives
+  // there: a custom Vercel Build Command is ignored for API-created deployments.
+  assert.equal(pkg.scripts.prebuild, "node scripts/prebuild-verify.mjs");
+  assert.equal(pkg.scripts.build, "next build");
+
+  // Without the flag the hook must not touch the database or fail the build.
+  assert.match(hook, /VERIFY_DEPLOYMENT !== "1"/);
+  assert.match(hook, /process\.exit\(0\)/);
+  // With the flag, a probe failure must fail the build.
+  assert.match(hook, /process\.exit\(result\.status \?\? 1\)/);
+});
