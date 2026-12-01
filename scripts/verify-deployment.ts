@@ -70,6 +70,15 @@ function classify(error: unknown): string {
   if (candidate && typeof candidate.code === "string" && candidate.code.length <= 12) {
     return `postgres:${candidate.code}`;
   }
+  // XX000 covers both "the pooler has no such tenant" and some auth failures;
+  // the message is the only way to tell them apart, and it names no secret.
+  const rawMessage =
+    candidate && typeof candidate.message === "string" ? candidate.message : "";
+  if (candidate && candidate.code === "XX000") {
+    if (/tenant|not found/i.test(rawMessage)) return "pooler:tenant-or-user-not-found";
+    if (/password|authentication|SASL|SCRAM/i.test(rawMessage)) return "pooler:authentication";
+    return "pooler:xx000";
+  }
   const codes = errorCodes(error);
   if (codes.length > 0) {
     const known = codes.find((code) =>
@@ -103,6 +112,15 @@ async function main(): Promise<Report> {
     // validateEnv() messages name variables, never values.
     for (const error of envErrors) failures.push(`env: ${error}`);
     return { ok: false, checks, failures };
+  }
+
+  // Which endpoint the build is actually pointed at. The host and role are
+  // configuration, not secrets; the password never leaves the process.
+  try {
+    const target = new URL(process.env.DATABASE_URL ?? "");
+    checks.target = `${decodeURIComponent(target.username)}@${target.hostname}:${target.port}${target.pathname}`;
+  } catch {
+    checks.target = "unparseable";
   }
 
   try {
