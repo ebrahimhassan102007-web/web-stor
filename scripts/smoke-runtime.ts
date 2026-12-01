@@ -165,10 +165,16 @@ async function main(): Promise<number> {
     }
 
     const slug = products[0]?.slug;
+    let pageProductId: string | null = null;
     if (slug) {
       const detail = await request(`/products/${slug}`);
       results["/products/[slug]"] = detail.status;
       if (detail.status >= 400) failures.push(`product detail -> ${detail.status}`);
+      // The card hands its id to the client component; read it the same way the
+      // browser receives it instead of trusting a test-only shortcut.
+      pageProductId = detail.text.match(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+      )?.[0] ?? null;
     }
 
     // A verified account, created the way the app hashes passwords, so the
@@ -194,9 +200,16 @@ async function main(): Promise<number> {
     results["/api/auth/session"] = authenticated ?? session.status;
     if (authenticated !== true) failures.push("session not authenticated after sign-in");
 
-    const productId = products[0]?.id ?? (await db.firstProductId());
+    let productId: string | null = pageProductId;
+    let source = "product page";
     if (!productId) {
-      failures.push("no product id available for the cart test");
+      const lookup = await db.firstProductId();
+      productId = lookup.id;
+      source = lookup.id ? "database" : `database (${lookup.error ?? "unknown"})`;
+    }
+    results["product id source"] = productId ? source : `none: ${source}`;
+    if (!productId) {
+      failures.push(`no product id available for the cart test (${source})`);
     } else {
       const add = await request("/api/cart/items", {
         method: "POST",

@@ -8,7 +8,7 @@
 export type SmokeDb = {
   /** Create (or refresh) a verified account with a known password hash. */
   seedVerifiedUser: (email: string, passwordHash: string) => Promise<boolean>;
-  firstProductId: () => Promise<string | null>;
+  firstProductId: () => Promise<{ id: string | null; error?: string }>;
   /** Remove everything the smoke run created. Never throws. */
   cleanup: (email: string) => Promise<void>;
   close: () => Promise<void>;
@@ -59,11 +59,17 @@ export async function getDbClient(): Promise<SmokeDb | null> {
     },
 
     async firstProductId() {
-      const { rows } = await client.query(
-        "select id from products where is_active order by created_at desc limit 1",
-      );
-      const id = rows[0]?.id;
-      return typeof id === "string" ? id : null;
+      try {
+        const { rows } = await client.query(
+          "select id::text as id from products where is_active order by created_at desc limit 1",
+        );
+        const id = rows[0]?.id;
+        if (typeof id === "string" && id.length > 0) return { id };
+        return { id: null, error: "no rows" };
+      } catch (error) {
+        // The name only — never the message, which can echo the statement.
+        return { id: null, error: error instanceof Error ? error.name : "Error" };
+      }
     },
 
     async cleanup(email) {
