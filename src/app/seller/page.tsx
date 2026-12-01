@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { asc } from "drizzle-orm";
-import { db, categories } from "@/lib/db";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { db, categories, orderItems, orders, products as productsTable } from "@/lib/db";
 import { getI18n } from "@/lib/i18n/server";
 import { formatCents } from "@/lib/money";
 import { sellerPayoutLedger } from "@/lib/marketplace/payout-policy";
@@ -14,40 +14,28 @@ import {
 } from "@/lib/marketplace/seller-store";
 import { SELLER_GATE_KEYS } from "@/lib/marketplace/seller-gate";
 import { SellerApplyForm } from "@/components/seller-apply-form";
-import { SellerWorkspace } from "@/components/seller-workspace";
+import {
+  SellerWorkspace,
+  type SellerOrderLineView,
+} from "@/components/seller-workspace";
+import { BreadcrumbNav } from "@/components/ui/marketplace";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return {
-    title: t.seller.title,
+    title: `${t.mp.seller.centralTitle} — ${t.seller.title}`,
     description: t.seller.subtitle,
     robots: { index: false, follow: false },
   };
 }
 
-/**
- * Amazon-style Seller Central (Wave 6).
- *
- * Isolated merchant portal — server-rendered, per-user, never cached (`/seller`
- * is in the proxy's private prefix list, so it always answers
- * `Cache-Control: private, no-store`).
- *
- * Three layers, in the order a merchant needs them:
- *   1. **Executive KPI ribbon** — gross sales, payout-eligible, escrow/dispute
- *      held, platform commission and active sealed vault codes.
- *   2. **Security readiness tracker** — the same three gates the API enforces
- *      (email → 2FA → owner approval), each with the exact next step.
- *   3. **Workspace** — listings, vault stock import and performance, only when
- *      every gate is satisfied. Even then each write is re-checked server-side
- *      in `/api/seller/**`.
- *
- * Every number here is derived from rows that already belong to this seller;
- * no buyer identity, auth data or delivery secret is ever selected.
- */
 export default async function SellerPage() {
-  const [{ locale, t }, context] = await Promise.all([getI18n(), loadSellerContext()]);
+  const [{ locale, t }, context] = await Promise.all([
+    getI18n(),
+    loadSellerContext(),
+  ]);
   if (!context) redirect("/login?next=%2Fseller");
   const ar = locale === "ar";
   const { seller, gates } = context;
@@ -67,29 +55,70 @@ export default async function SellerPage() {
   let ledger: ReturnType<typeof sellerPayoutLedger> | null = null;
   let settledOrders = 0;
   let vaultStock = 0;
+  let recentLines: SellerOrderLineView[] = [];
 
   if (seller) {
-    const [productRows, payoutOrders, allCategories, sealedCodes] = await Promise.all([
-      listSellerProducts(db, seller.id),
-      loadSellerPayoutOrders(db, seller.id),
-      db
-        .select({ id: categories.id, name: categories.name, nameAr: categories.nameAr })
-        .from(categories)
-        .orderBy(asc(categories.id)),
-      countSellerVaultStock(db, seller.id),
-    ]);
+    const [productRows, payoutOrders, allCategories, sealedCodes, orderLineRows] =
+      await Promise.all([
+        listSellerProducts(db, seller.id),
+        loadSellerPayoutOrders(db, seller.id),
+        db
+          .select({
+            id: categories.id,
+            name: categories.name,
+            nameAr: categories.nameAr,
+          })
+          .from(categories)
+          .orderBy(asc(categories.id)),
+        countSellerVaultStock(db, seller.id),
+        db
+          .select({
+            orderNumber: orders.orderNumber,
+            orderStatus: orders.status,
+            createdAt: orders.createdAt,
+            productName: orderItems.productName,
+            productNameAr: orderItems.productNameAr,
+            quantity: orderItems.quantity,
+            unitPriceCents: orderItems.unitPriceCents,
+          })
+          .from(orderItems)
+          .innerJoin(orders, eq(orderItems.orderId, orders.id))
+          .innerJoin(productsTable, eq(orderItems.productId, productsTable.id))
+          .where(
+            and(
+              eq(productsTable.sellerId, seller.id),
+              inArray(orders.status, [
+                "paid",
+                "fulfilled",
+                "completed",
+                "cancelled",
+                "refunded",
+              ]),
+            ),
+          )
+          .orderBy(desc(orders.createdAt))
+          .limit(20),
+      ]);
+
     products = productRows;
     categoryRows = allCategories;
     ledger = sellerPayoutLedger(payoutOrders);
     settledOrders = payoutOrders.length;
     vaultStock = sealedCodes;
+    recentLines = orderLineRows.map((r, idx) => ({
+      key: `${r.orderNumber}-${idx}`,
+      orderNumber: r.orderNumber,
+      status: r.orderStatus,
+      createdAtIso: r.createdAt.toISOString(),
+      productName: ar && r.productNameAr ? r.productNameAr : r.productName,
+      quantity: r.quantity,
+      lineTotalCents: r.unitPriceCents * r.quantity,
+    }));
   }
 
-  // The tracker mirrors `evaluateSellerGates` one-to-one (same keys, same
-  // order), so the bar can never claim something the API would refuse.
   const stepLinks: Record<string, string> = {
     email: "/account",
-    "two-factor": "/account",
+    "two-factor": "/account#security",
     approval: "/seller",
   };
   const stepHints: Record<string, string> = {
@@ -102,165 +131,284 @@ export default async function SellerPage() {
     "two-factor": t.sellerKpi.stepTwoFactor,
     approval: t.sellerKpi.stepApproved,
   };
-  const completed = SELLER_GATE_KEYS.filter(
-    (key) => gates.checks.find((check) => check.key === key)?.ok,
-  ).length;
 
-  const kpis = ledger
+  const gateChecks = SELLER_GATE_KEYS.map((key) => ({
+    key,
+    label: stepLabels[key],
+    ok: gates.checks.find((check) => check.key === key)?.ok ?? false,
+    hint: stepHints[key],
+    href: stepLinks[key],
+  }));
+  const completedCount = gateChecks.filter((c) => c.ok).length + (gates.ready ? 1 : 0);
+
+  const activeListingsCount = products.filter((p) => p.isActive).length;
+  const totalListedStock = products.reduce((sum, p) => sum + p.stock, 0);
+
+  const ribbonKpis = ledger
     ? [
-        { label: t.sellerKpi.gross, value: formatCents(ledger.grossSalesCents, locale), tone: "text-foreground" },
-        { label: t.sellerKpi.eligible, value: formatCents(ledger.payoutEligibleCents, locale), tone: "text-success" },
-        { label: t.sellerKpi.escrow, value: formatCents(ledger.escrowHeldCents, locale), tone: "text-champagne" },
-        { label: t.sellerKpi.commission, value: formatCents(ledger.commissionCents, locale), tone: "text-muted" },
-        { label: t.sellerKpi.vaultStock, value: String(vaultStock), tone: "text-foreground" },
+        {
+          label: t.mp.seller.kpiTotalSales,
+          value: formatCents(ledger.grossSalesCents, locale),
+          tone: "text-foreground",
+        },
+        {
+          label: t.mp.seller.kpiEarnings,
+          value: formatCents(ledger.payoutEligibleCents, locale),
+          tone: "text-success",
+        },
+        {
+          label: t.mp.seller.kpiPendingPayout,
+          value: formatCents(ledger.escrowHeldCents, locale),
+          tone: "text-champagne",
+        },
+        {
+          label: t.mp.seller.kpiOrders,
+          value: String(settledOrders),
+          tone: "text-foreground",
+        },
+        {
+          label: t.mp.seller.kpiInventory,
+          value: String(vaultStock),
+          tone: "text-foreground",
+        },
       ]
     : [];
 
+  const categoryMap = new Map(
+    categoryRows.map((c) => [c.id, ar ? c.nameAr : c.name]),
+  );
+
   return (
-    <div className="shell py-8 sm:py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">E-VORA / {ar ? "بوابة التجار" : "SELLER CENTRAL"}</p>
-          <h1 className="title-luxe mt-2 text-3xl sm:text-4xl">{t.seller.title}</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted">{t.seller.subtitle}</p>
-          <p className="mt-1 text-xs text-muted">{t.seller.privateNote}</p>
+    <div className="shell py-5 sm:py-7 space-y-6">
+      <div>
+        <BreadcrumbNav
+          items={[
+            { label: t.nav.home, href: "/" },
+            { label: t.nav.account, href: "/account" },
+            { label: t.mp.seller.centralTitle },
+          ]}
+        />
+
+        {/* Seller Central Top Bar */}
+        <div className="mp-card flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="badge-champagne">🏪 {t.mp.seller.centralTitle}</span>
+              {seller && (
+                <span
+                  className={
+                    seller.status === "approved" ? "badge-green" : "badge-neutral"
+                  }
+                >
+                  {statusLabel}
+                </span>
+              )}
+            </div>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              {seller ? seller.storeName : t.seller.title}
+            </h1>
+            <p className="mt-1 text-xs text-muted sm:text-sm">
+              {t.seller.subtitle} · {t.seller.privateNote}
+            </p>
+          </div>
+
+          {seller && (
+            <div className="rounded-lg border border-edge bg-raised/60 px-3.5 py-2 text-xs">
+              <span className="block text-[0.65rem] font-bold uppercase text-muted">
+                {t.seller.storeSlug}
+              </span>
+              <span className="font-mono font-bold text-foreground" dir="ltr">
+                /{seller.storeSlug}
+              </span>
+            </div>
+          )}
         </div>
-        {seller && (
-          <span className={seller.status === "approved" ? "badge-green" : "badge-champagne"}>
-            {statusLabel}
-          </span>
-        )}
       </div>
 
-      {/* ------------------------------------------------------------ */}
-      {/* KPI ribbon                                                   */}
-      {/* ------------------------------------------------------------ */}
+      {/* ================================================================ */}
+      {/* TOP EXECUTIVE KPI RIBBON (lg:grid-cols-5)                        */}
+      {/* ================================================================ */}
       {seller && ledger && (
-        <section aria-label={t.sellerKpi.ribbonTitle} className="mt-6">
+        <section aria-label={t.sellerKpi.ribbonTitle}>
           <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            {kpis.map((kpi, index) => (
-              <div key={kpi.label} className="kpi-tile tactile" style={{ "--i": index } as React.CSSProperties}>
-                <p className="text-[0.68rem] font-semibold uppercase tracking-wide text-muted">{kpi.label}</p>
-                <strong className={`mt-1.5 block text-xl font-extrabold sm:text-2xl ${kpi.tone}`}>
+            {ribbonKpis.map((kpi, index) => (
+              <div
+                key={kpi.label}
+                className="kpi-tile"
+                style={{ "--i": index } as React.CSSProperties}
+              >
+                <p className="text-[0.68rem] font-bold uppercase tracking-wide text-muted">
+                  {kpi.label}
+                </p>
+                <strong
+                  className={`mt-1.5 block text-xl font-black sm:text-2xl ${kpi.tone}`}
+                >
                   {kpi.value}
                 </strong>
               </div>
             ))}
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-muted">
-            <span>{ar ? `طلبات مكتملة: ${settledOrders}` : `Settled order lines: ${settledOrders}`}</span>
-            <span aria-hidden>·</span>
-            <span>{t.sellerKpi.listingsCount.replace("{count}", String(products.length))}</span>
-            <span aria-hidden>·</span>
-            <span>{t.sellerKpi.activeCount.replace("{count}", String(products.filter((row) => row.isActive).length))}</span>
-            {seller.payoutBlockedAt !== null && (
-              <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 font-semibold text-primary">
-                {t.seller.payoutBlocked}
-              </span>
-            )}
-          </div>
+          {seller.payoutBlockedAt !== null && (
+            <div className="mt-3 rounded-lg border border-primary/35 bg-primary/10 px-4 py-2.5 text-xs font-bold text-primary">
+              ⚠ {t.seller.payoutBlocked}
+            </div>
+          )}
         </section>
       )}
 
-      {/* ------------------------------------------------------------ */}
-      {/* Security readiness tracker                                   */}
-      {/* ------------------------------------------------------------ */}
-      <section aria-label={t.sellerKpi.readiness} className="command-panel mt-6 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{t.sellerKpi.readiness}</h2>
-          <span className="badge-neutral" dir="ltr">
-            {completed}/3
+      {/* ================================================================ */}
+      {/* 4-STEP SELLER SECURITY GATES PROGRESSION (Requirement 13)        */}
+      {/* Email verification -> 2FA -> Seller approval -> Ready to sell    */}
+      {/* ================================================================ */}
+      <section aria-label={t.sellerKpi.readiness} className="mp-card p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-extrabold sm:text-lg">{t.sellerKpi.readiness}</h2>
+            <p className="text-xs text-muted">
+              {gates.ready ? t.seller.ready : t.seller.notReady}
+            </p>
+          </div>
+          <span className={gates.ready ? "badge-green" : "badge-champagne"} dir="ltr">
+            {completedCount}/4
           </span>
         </div>
 
-        {/* Progress rail: three segments, champagne when satisfied. */}
-        <div className="mt-4 grid gap-2 sm:grid-cols-3" role="list">
-          {SELLER_GATE_KEYS.map((key, index) => {
-            const ok = gates.checks.find((check) => check.key === key)?.ok ?? false;
-            return (
-              <div
-                key={key}
-                role="listitem"
-                className={`rounded-xl border p-3.5 transition-colors duration-200 ${
-                  ok ? "border-success/35 bg-success/[0.07]" : "border-edge bg-raised/40"
+        <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {gateChecks.map((step, index) => (
+            <li
+              key={step.key}
+              className={`rounded-lg border p-3.5 text-xs ${
+                step.ok
+                  ? "border-success/35 bg-success/[0.07]"
+                  : "border-primary/30 bg-primary/[0.04]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.7rem] font-extrabold ${
+                    step.ok ? "bg-success text-white" : "bg-primary text-white"
+                  }`}
+                >
+                  {step.ok ? "✓" : index + 1}
+                </span>
+                <span className="font-extrabold text-foreground">{step.label}</span>
+              </div>
+              {step.ok ? (
+                <p className="mt-2 text-[0.7rem] font-semibold text-success">
+                  {ar ? "مكتمل ✓" : "Verified ✓"}
+                </p>
+              ) : (
+                <Link
+                  href={step.href}
+                  className="mt-2 inline-flex items-center gap-1 font-bold text-primary hover:underline"
+                >
+                  <span>{step.hint}</span>
+                  <span aria-hidden="true">{ar ? "←" : "→"}</span>
+                </Link>
+              )}
+            </li>
+          ))}
+
+          {/* Step 4: Ready to Sell */}
+          <li
+            className={`rounded-lg border p-3.5 text-xs ${
+              gates.ready
+                ? "border-success/40 bg-success/10"
+                : "border-edge bg-raised/50 text-muted"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.7rem] font-extrabold ${
+                  gates.ready
+                    ? "bg-success text-white"
+                    : "border border-edge bg-card text-muted"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.7rem] font-bold ${
-                      ok ? "bg-success/20 text-success" : "bg-primary/15 text-primary"
-                    }`}
-                  >
-                    {ok ? "✓" : index + 1}
-                  </span>
-                  <p className="text-sm font-semibold">{stepLabels[key]}</p>
-                  <span className="sr-only">{ok ? "OK" : "TODO"}</span>
-                </div>
-                {!ok && (
-                  <Link
-                    href={stepLinks[key]}
-                    className="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-bold text-primary hover:underline"
-                  >
-                    {stepHints[key]}
-                    <span aria-hidden="true" className="rtl:-scale-x-100">→</span>
-                  </Link>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                {gates.ready ? "✓" : 4}
+              </span>
+              <span className="font-extrabold text-foreground">
+                {t.mp.seller.gateReadyStep}
+              </span>
+            </div>
+            <p className="mt-2 text-[0.7rem] font-semibold">
+              {gates.ready
+                ? t.mp.seller.gateReadyHint
+                : ar
+                  ? "بانتظار استكمال الخطوات السابقة"
+                  : "Unlocks when steps 1–3 complete"}
+            </p>
+          </li>
+        </ol>
 
-        <p className="mt-3 rounded-xl bg-amber-500/[.07] px-3 py-2 text-xs leading-6 text-muted">
-          {gates.ready ? t.seller.ready : t.seller.notReady}
-        </p>
+        {/* Explicit Missing Requirements Callout when unready */}
         {!gates.ready && (
-          <p className="mt-2 text-xs font-semibold text-primary">{ar ? gates.blockerAr : gates.blockerEn}</p>
-        )}
-        {seller && (
-          <p className="mt-2 text-xs text-muted" dir="ltr">
-            {seller.storeSlug}
-          </p>
+          <div className="rounded-lg border border-amber-500/35 bg-amber-500/[0.08] p-3.5 text-xs">
+            <p className="font-extrabold text-foreground">{t.mp.seller.gateMissingTitle}</p>
+            <p className="mt-1 font-semibold text-primary">
+              → {ar ? gates.blockerAr : gates.blockerEn}
+            </p>
+          </div>
         )}
       </section>
 
+      {/* ================================================================ */}
+      {/* SELLER APPLICATION OR FULL SELLER CENTRAL WORKSPACE              */}
+      {/* ================================================================ */}
       {!seller ? (
-        <section className="command-panel mt-6 p-5 sm:p-6">
-          <h2 className="text-lg font-bold">{t.seller.applyTitle}</h2>
-          <p className="mt-2 text-sm text-muted">{t.seller.applySubtitle}</p>
+        <section className="mp-card p-5 sm:p-7">
+          <h2 className="text-lg font-extrabold">{t.seller.applyTitle}</h2>
+          <p className="mt-1 text-xs text-muted sm:text-sm">{t.seller.applySubtitle}</p>
           <div className="mt-5">
             <SellerApplyForm />
           </div>
         </section>
-      ) : gates.ready ? (
-        <section className="mt-6" aria-label={t.sellerKpi.workspace}>
-          <SellerWorkspace
-            products={products.map((product) => ({
-              id: product.id,
-              name: ar && product.nameAr ? product.nameAr : product.name,
-              priceCents: product.priceCents,
-              stock: product.stock,
-              isActive: product.isActive,
-            }))}
-            categories={categoryRows.map((category) => ({
-              id: category.id,
-              name: ar && category.nameAr ? category.nameAr : category.name,
-            }))}
-            performance={{
-              settledOrders,
-              grossCents: ledger?.grossSalesCents ?? 0,
-              commissionCents: ledger?.commissionCents ?? 0,
-              escrowCents: ledger?.escrowHeldCents ?? 0,
-              eligibleCents: ledger?.payoutEligibleCents ?? 0,
-              vaultStock,
-            }}
-            canPublish
-          />
-        </section>
       ) : (
-        <p className="mt-6 rounded-xl border border-edge bg-raised/40 px-4 py-3 text-sm text-muted">
-          {t.seller.notReady}
-        </p>
+        <SellerWorkspace
+          products={products.map((product) => ({
+            id: product.id,
+            slug: product.slug,
+            name: ar && product.nameAr ? product.nameAr : product.name,
+            categoryName: categoryMap.get(product.categoryId) ?? "—",
+            priceCents: product.priceCents,
+            stock: product.stock,
+            isActive: product.isActive,
+          }))}
+          categories={categoryRows.map((category) => ({
+            id: category.id,
+            name: ar && category.nameAr ? category.nameAr : category.name,
+          }))}
+          performance={{
+            settledOrders,
+            grossCents: ledger?.grossSalesCents ?? 0,
+            commissionCents: ledger?.commissionCents ?? 0,
+            escrowCents: ledger?.escrowHeldCents ?? 0,
+            eligibleCents: ledger?.payoutEligibleCents ?? 0,
+            vaultStock,
+            totalProducts: products.length,
+            activeListings: activeListingsCount,
+            totalListedStock,
+          }}
+          recentOrders={recentLines}
+          storeInfo={{
+            storeName: seller.storeName,
+            storeSlug: seller.storeSlug,
+            storeDescription: seller.storeDescription ?? "",
+            country: seller.country,
+            statusLabel,
+            payoutBlocked: seller.payoutBlockedAt !== null,
+          }}
+          gateChecks={gateChecks.map((g) => ({
+            key: g.key,
+            label: g.label,
+            ok: g.ok,
+            hint: g.hint,
+            href: g.href,
+          }))}
+          canPublish={gates.ready}
+        />
       )}
     </div>
   );

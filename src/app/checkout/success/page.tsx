@@ -1,75 +1,82 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getI18n } from "@/lib/i18n/server";
 import { orderExistsByNumber } from "@/lib/catalog";
+import { OrderDeliveryReveal } from "@/components/order-delivery-reveal";
+import { StepIndicator } from "@/components/ui/marketplace";
+import { getI18n } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return {
-    title: t.meta.successTitle,
-    robots: { index: false, follow: false },
-  };
+  return { title: t.meta.successTitle, robots: { index: false, follow: false } };
 }
 
-type SearchParams = Promise<{ order?: string | string[] }>;
-
-/** The public receipt confirms only that a demo-order reference exists. */
-export default async function OrderSuccessPage(props: {
-  searchParams: SearchParams;
+export default async function CheckoutSuccessPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ order?: string }>;
 }) {
-  const { order: rawOrder } = await props.searchParams;
-  const orderNumber = Array.isArray(rawOrder) ? rawOrder[0] : rawOrder;
-  if (!orderNumber || !(await orderExistsByNumber(orderNumber))) notFound();
+  const { order: ref } = await searchParams;
+  if (!ref) notFound();
 
-  const { t } = await getI18n();
+  const [exists, { t }] = await Promise.all([
+    orderExistsByNumber(ref),
+    getI18n(),
+  ]);
+  if (!exists) notFound();
+
+  const steps = [
+    { label: t.mp.checkout.step1 },
+    { label: t.mp.checkout.step2 },
+    { label: t.mp.checkout.step3 },
+    { label: t.mp.checkout.step4 },
+    { label: t.mp.checkout.step5 },
+  ];
+
   return (
-    <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
-      <div className="glass-card card-glow-green overflow-hidden">
-        <div className="relative px-6 py-10 text-center sm:px-10">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(30rem_12rem_at_50%_-20%,rgba(34,197,94,0.14),transparent_70%)]"
-          />
-          <span
-            aria-hidden="true"
-            className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-success/40 bg-success/10 text-3xl shadow-[0_0_50px_-16px_color-mix(in_srgb,var(--accent-green)_55%,transparent)]"
-          >
+    <div className="shell max-w-3xl py-8 sm:py-12 space-y-6">
+      <StepIndicator steps={steps} currentStep={5} />
+
+      <div className="mp-card p-6 sm:p-10">
+        <div className="flex items-center gap-3">
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-success/40 bg-success/15 text-xl font-black text-success">
             ✓
-          </span>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight">
-            {t.success.title}{" "}
-            <span className="text-success">{t.success.titleAccent}</span>
-          </h1>
-          <p role="status" className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted">
-            {t.success.thanksLine}
-          </p>
-          <p
-            className="mt-5 inline-block rounded-lg border border-edge bg-raised/60 px-4 py-2 font-mono text-sm"
-            dir="ltr"
-          >
-            {orderNumber}
+          </div>
+          <div>
+            <p className="font-mono text-xs font-bold text-muted">{ref}</p>
+            <h1 className="text-xl font-extrabold sm:text-2xl">
+              {t.success.title} <span className="text-success">{t.success.titleAccent}</span>
+            </h1>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm leading-relaxed text-muted">{t.success.thanksLine}</p>
+
+        <OrderDeliveryReveal orderId={ref} />
+
+        <div className="mt-6 rounded-lg border border-edge bg-raised/50 p-4">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted">
+            {t.success.privacyTitle}
+          </h2>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted sm:text-sm">
+            {t.success.privacyText}
           </p>
         </div>
 
-        <div className="border-t border-edge px-6 py-8 sm:px-10">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-            {t.success.privacyTitle}
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            {t.success.privacyText}
-          </p>
+        <p className="mt-5 text-xs text-muted">{t.success.saveNote}</p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/products" className="btn-primary flex-1">
-              {t.success.continueShopping}
-            </Link>
-            <Link href="/" className="btn-ghost flex-1">
-              {t.success.backHome}
-            </Link>
-          </div>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/account/orders" className="btn-primary text-xs sm:text-sm">
+            {t.mp.orders.centerTitle}
+          </Link>
+          <Link href="/products" className="btn-secondary text-xs sm:text-sm">
+            {t.success.continueShopping}
+          </Link>
+          <Link href="/" className="btn-ghost text-xs sm:text-sm">
+            {t.success.backHome}
+          </Link>
         </div>
       </div>
     </div>

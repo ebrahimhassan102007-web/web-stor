@@ -1,137 +1,153 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------ */
-/* E-Vora — "Dawn Luxury" design system                                */
+/* E-Vora — Modern Marketplace Design System                           */
 /*                                                                     */
-/* A calm, cinematic marketplace language: deep obsidian surfaces in    */
-/* dark mode, warm ivory in light mode, slow ambient dawn light,        */
-/* champagne highlights and restrained glass. Brand red stays the       */
-/* primary action colour so E-Vora still reads as E-Vora.              */
+/* 80% Amazon-inspired practical commerce UX + 20% E-Vora identity:    */
+/* crisp slate-carbon surfaces in dark mode, clean neutral gray        */
+/* marketplace canvas with pure white cards in light mode, signature   */
+/* E-Vora crimson primary actions, warm amber-gold ratings/highlights, */
+/* and an authoritative dark marketplace command header.               */
 /*                                                                     */
-/* Everything is CSS + existing Tailwind utilities: no animation        */
-/* library was added. Motion is limited to opacity / transform so it    */
-/* never triggers layout, and it is fully disabled under                */
-/* `prefers-reduced-motion`.                                           */
+/* Pure CSS + Tailwind utilities only: zero animation bloat. Motion    */
+/* stays strictly on opacity / transform and stands down completely    */
+/* under `prefers-reduced-motion`.                                     */
 /* ------------------------------------------------------------------ */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Surfaces: near-black with a faint warm undertone (dawn, not blue). */
-  --bg-deep: #06060a;
-  --bg-base: #0a0a10;
-  --bg-raised: #12121a;
-  --bg-card: #15151e;
-  --border-subtle: #23232e;
-  --border-strong: rgba(255, 255, 255, 0.24);
+  /* Crisp dark slate commerce surfaces */
+  --bg-deep: #0b0f17;
+  --bg-base: #111827;
+  --bg-raised: #1b2434;
+  --bg-card: #151d2b;
+  --border-subtle: #283449;
+  --border-strong: rgba(255, 255, 255, 0.26);
 
-  /* Type */
-  --foreground: #ece9e2;
-  --muted: #9c968c;
+  /* Typography */
+  --foreground: #f1f5f9;
+  --muted: #94a3b8;
 
-  /* Brand */
+  /* E-Vora Brand + Commerce Status */
   --accent-red: #ef4444;
   --accent-red-dim: #b91c1c;
   --accent-green: #34d399;
-  --accent-green-dim: #15803d;
+  --accent-green-dim: #059669;
 
-  /* Dawn accents */
-  --champagne: #ecd9b4;
-  --champagne-soft: #f6ecd9;
-  --dawn-rose: #f0a8a0;
-  --dawn-violet: #b3a6f0;
+  /* Marketplace Amber / Gold Accents */
+  --champagne: #f59e0b;
+  --champagne-soft: #fcd34d;
+  --dawn-rose: #fb7185;
+  --dawn-violet: #818cf8;
 
-  /* Ambient light layers */
-  --glow-red: rgba(239, 68, 68, 0.07);
-  --glow-green: rgba(52, 211, 153, 0.05);
-  --ambient-1: rgba(236, 217, 180, 0.10);
-  --ambient-2: rgba(240, 168, 160, 0.085);
-  --ambient-3: rgba(179, 166, 240, 0.075);
-  --ambient-strength: 1;
+  /* Restrained ambient layers (practical marketplace, not foggy landing page) */
+  --glow-red: rgba(239, 68, 68, 0.04);
+  --glow-green: rgba(52, 211, 153, 0.03);
+  --ambient-1: rgba(245, 158, 11, 0.04);
+  --ambient-2: rgba(239, 68, 68, 0.035);
+  --ambient-3: rgba(99, 102, 241, 0.03);
+  --ambient-strength: 0.35;
 
-  /* Glass + elevation */
-  --glass-bg: rgba(12, 12, 18, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.07);
-  --glass-highlight: rgba(255, 255, 255, 0.06);
-  --sheen: rgba(255, 255, 255, 0.10);
-  --hover-fill: rgba(255, 255, 255, 0.05);
-  --input-bg: rgba(8, 8, 13, 0.85);
+  /* Surfaces + Elevation */
+  --glass-bg: rgba(21, 29, 43, 0.92);
+  --glass-border: rgba(148, 163, 184, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.05);
+  --sheen: rgba(255, 255, 255, 0.07);
+  --hover-fill: rgba(255, 255, 255, 0.055);
+  --input-bg: #0f1520;
 
-  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.9);
-  --elev-hover: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 28px 60px -28px rgba(0, 0, 0, 0.95);
-  --glow-ring: rgba(236, 217, 180, 0.35);
-  --focus-ring: rgba(236, 217, 180, 0.55);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
+  --elev-hover: 0 4px 16px -4px rgba(0, 0, 0, 0.65);
+  --glow-ring: rgba(245, 158, 11, 0.3);
+  --focus-ring: #f59e0b;
 
-  --tile-from: #191922;
-  --tile-to: #0d0d13;
-  --tile-glow: rgba(236, 217, 180, 0.10);
+  --tile-from: #1b2436;
+  --tile-to: #111724;
+  --tile-glow: rgba(245, 158, 11, 0.08);
 
-  /* Product artwork stays deep in both themes (brand consistency). */
-  --art-from: #1a1a2b;
-  --art-via: #23233c;
-  --art-to: #0f0f17;
+  --art-from: #172033;
+  --art-via: #1f2b42;
+  --art-to: #0f1623;
+
+  /* Authoritative Marketplace Header Chrome */
+  --mp-header-bg: #090d16;
+  --mp-header-sub: #131c2e;
+  --mp-header-fg: #f8fafc;
+  --mp-header-muted: #cbd5e1;
+  --mp-header-border: rgba(255, 255, 255, 0.12);
+  --mp-search-bg: #ffffff;
+  --mp-search-fg: #0f1111;
+  --mp-search-cat-bg: #e6e8ec;
+  --mp-search-cat-fg: #1f2937;
 }
 
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Warm ivory paper rather than an inverted dark theme. */
-  --bg-deep: #f5f1ea;
-  --bg-base: #efeae1;
-  --bg-raised: #fffdf9;
-  --bg-card: #fffefb;
-  --border-subtle: #e4ddd1;
-  --border-strong: rgba(26, 23, 18, 0.22);
+  /* Clean Amazon-grade gray canvas + crisp white commerce cards */
+  --bg-deep: #f0f2f5;
+  --bg-base: #e5e8ed;
+  --bg-raised: #f7f9fc;
+  --bg-card: #ffffff;
+  --border-subtle: #d5d9e0;
+  --border-strong: rgba(15, 23, 42, 0.26);
 
-  --foreground: #1a1712;
-  --muted: #6a6257;
+  --foreground: #0f1111;
+  --muted: #565959;
 
-  --accent-red: #c62b1f;
-  --accent-red-dim: #a11d13;
-  --accent-green: #0f7a57;
-  --accent-green-dim: #0b6449;
+  --accent-red: #dc2626;
+  --accent-red-dim: #b91c1c;
+  --accent-green: #067d62;
+  --accent-green-dim: #046c54;
 
-  --champagne: #9a7434;
-  --champagne-soft: #7d5c25;
-  --dawn-rose: #b8584f;
-  --dawn-violet: #6b5bb5;
+  --champagne: #b45309;
+  --champagne-soft: #92400e;
+  --dawn-rose: #be123c;
+  --dawn-violet: #4338ca;
 
-  --glow-red: rgba(198, 43, 31, 0.05);
-  --glow-green: rgba(15, 122, 87, 0.04);
-  /* Colder, weaker ambient on ivory: strong rose/violet tints made the paper
-     look dusty rather than calm, so light mode gets warmth only. */
-  --ambient-1: rgba(236, 217, 180, 0.40);
-  --ambient-2: rgba(240, 168, 160, 0.15);
-  --ambient-3: rgba(179, 166, 240, 0.11);
-  --ambient-strength: 0.9;
+  --glow-red: rgba(220, 38, 38, 0.03);
+  --glow-green: rgba(6, 125, 98, 0.03);
+  --ambient-1: rgba(245, 158, 11, 0.06);
+  --ambient-2: rgba(220, 38, 38, 0.04);
+  --ambient-3: rgba(59, 130, 246, 0.04);
+  --ambient-strength: 0.2;
 
-  --glass-bg: rgba(255, 253, 249, 0.78);
-  --glass-border: rgba(26, 23, 18, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.7);
-  --sheen: rgba(255, 255, 255, 0.85);
-  --hover-fill: rgba(26, 23, 18, 0.045);
-  --input-bg: #fffefb;
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-border: #d5d9e0;
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --sheen: rgba(255, 255, 255, 0.55);
+  --hover-fill: rgba(15, 23, 42, 0.045);
+  --input-bg: #ffffff;
 
-  --card-shadow: 0 1px 2px rgba(31, 26, 18, 0.05), 0 12px 28px -18px rgba(31, 26, 18, 0.28);
-  --elev-hover: 0 2px 4px rgba(31, 26, 18, 0.06), 0 22px 44px -22px rgba(31, 26, 18, 0.32);
-  --glow-ring: rgba(154, 116, 52, 0.35);
-  --focus-ring: rgba(198, 43, 31, 0.45);
+  --card-shadow: 0 1px 3px rgba(15, 17, 17, 0.07), 0 1px 2px rgba(15, 17, 17, 0.04);
+  --elev-hover: 0 6px 18px -4px rgba(15, 17, 17, 0.14), 0 2px 6px rgba(15, 17, 17, 0.06);
+  --glow-ring: rgba(180, 83, 9, 0.25);
+  --focus-ring: #dc2626;
 
-  --tile-from: #f7f3ec;
-  --tile-to: #eae4d9;
-  --tile-glow: rgba(198, 43, 31, 0.06);
+  --tile-from: #f8fafc;
+  --tile-to: #eef2f6;
+  --tile-glow: rgba(220, 38, 38, 0.05);
 
-  --art-from: #1a1a2b;
-  --art-via: #23233c;
-  --art-to: #0f0f17;
+  --art-from: #1b2436;
+  --art-via: #243047;
+  --art-to: #111827;
+
+  /* Authoritative dark commerce header stays dark in light mode too (Amazon pattern) */
+  --mp-header-bg: #131921;
+  --mp-header-sub: #232f3e;
+  --mp-header-fg: #f8fafc;
+  --mp-header-muted: #d1d5db;
+  --mp-header-border: rgba(255, 255, 255, 0.14);
+  --mp-search-bg: #ffffff;
+  --mp-search-fg: #0f1111;
+  --mp-search-cat-bg: #f3f4f6;
+  --mp-search-cat-fg: #111827;
 }
 
 @theme inline {
   --color-deep: var(--bg-deep);
-  /* NOTE: named "canvas", not "base": a `base` colour token makes the
-     `text-base` font-size utility resolve to a colour instead, which
-     silently paints text with the page background. */
   --color-canvas: var(--bg-base);
   --color-raised: var(--bg-raised);
   --color-card: var(--bg-card);
@@ -170,11 +186,9 @@ body {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  transition: background-color 300ms ease, color 300ms ease;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
-/* Arabic: Cairo, and letter-spacing must never split joined script.
-   `tracking-*` utilities are neutralised for Arabic below. */
 html[lang="ar"] body {
   font-family: "Cairo Variable", var(--font-sans), system-ui, sans-serif;
 }
@@ -183,7 +197,7 @@ html[lang="ar"] * {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--champagne) 40%, transparent);
+  background: color-mix(in srgb, var(--accent-red) 28%, transparent);
   color: var(--foreground);
 }
 
@@ -194,7 +208,7 @@ html[lang="ar"] * {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ambient dawn light (fixed, behind everything, very slow)            */
+/* Subtle background stage (clean commerce backdrop)                   */
 /* ------------------------------------------------------------------ */
 .dawn-stage {
   position: fixed;
@@ -209,96 +223,55 @@ html[lang="ar"] * {
 .dawn-glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(70px);
+  filter: blur(80px);
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
 
 .dawn-glow-a {
-  inset-block-start: -18vh;
-  inset-inline-start: -10vw;
-  width: min(70vw, 60rem);
+  inset-block-start: -22vh;
+  inset-inline-start: -12vw;
+  width: min(60vw, 48rem);
   aspect-ratio: 1;
-  background: radial-gradient(circle at 50% 50%, var(--ambient-1), transparent 68%);
-  animation: dawn-drift-a 64s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 50% 50%, var(--ambient-1), transparent 70%);
 }
 
 .dawn-glow-b {
-  inset-block-start: 6vh;
+  inset-block-start: 4vh;
   inset-inline-end: -16vw;
-  width: min(62vw, 52rem);
+  width: min(50vw, 42rem);
   aspect-ratio: 1;
-  background: radial-gradient(circle at 50% 50%, var(--ambient-2), transparent 66%);
-  animation: dawn-drift-b 82s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 50% 50%, var(--ambient-2), transparent 70%);
 }
 
 .dawn-glow-c {
-  inset-block-end: -24vh;
-  inset-inline-start: 22vw;
-  width: min(58vw, 46rem);
-  aspect-ratio: 1;
-  background: radial-gradient(circle at 50% 50%, var(--ambient-3), transparent 70%);
-  animation: dawn-drift-c 96s ease-in-out infinite alternate;
+  display: none;
 }
 
-/* Faint grain keeps large gradients from banding on cheap panels. */
 .dawn-grain {
-  position: absolute;
-  inset: 0;
-  opacity: 0.35;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
+  display: none;
 }
 
-@keyframes dawn-drift-a {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to   { transform: translate3d(4vw, 5vh, 0) scale(1.08); }
-}
-@keyframes dawn-drift-b {
-  from { transform: translate3d(0, 0, 0) scale(1.04); }
-  to   { transform: translate3d(-5vw, 6vh, 0) scale(1); }
-}
-@keyframes dawn-drift-c {
-  from { transform: translate3d(0, 0, 0) scale(0.98); }
-  to   { transform: translate3d(3vw, -6vh, 0) scale(1.06); }
-}
-
-/* Mobile: fewer, weaker light sources — keeps the paint cost low. */
-@media (max-width: 640px) {
-  .dawn-glow { filter: blur(52px); }
-  .dawn-glow-c { display: none; }
-  .dawn-grain { opacity: 0.22; }
-}
-
-/* Legacy page wash, kept for compatibility with existing markup. */
 .bg-mesh {
-  background:
-    radial-gradient(60rem 30rem at 15% -10%, var(--glow-red), transparent 60%),
-    radial-gradient(50rem 26rem at 85% -10%, var(--glow-green), transparent 60%),
-    var(--bg-deep);
+  background: var(--bg-deep);
 }
 
 .hero-grid {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 78%);
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 /* ------------------------------------------------------------------ */
 /* Motion system                                                       */
-/*   1. .reveal         scroll-in (opacity + translate, no layout)      */
-/*   2. .rise-in        staggered entrance used by the hero             */
-/*   3. .sheen          hover light sweep on cards/buttons              */
-/*   4. .float-soft     extremely slow idle float (decor only)          */
 /* ------------------------------------------------------------------ */
 .reveal {
   opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 12px, 0);
   transition:
-    opacity 620ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    transform 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    opacity 360ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
   transition-delay: var(--reveal-delay, 0ms);
 }
 
@@ -309,14 +282,14 @@ html[lang="ar"] * {
 
 .rise-in {
   opacity: 0;
-  animation: rise-in 780ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation: rise-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
   animation-delay: var(--rise-delay, 0ms);
 }
 
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 22px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
@@ -330,7 +303,7 @@ html[lang="ar"] * {
 
 @keyframes float-soft {
   from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(0, -10px, 0); }
+  to   { transform: translate3d(0, -6px, 0); }
 }
 
 .sheen {
@@ -345,25 +318,18 @@ html[lang="ar"] * {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(
-    115deg,
-    transparent 30%,
-    var(--sheen) 46%,
-    transparent 62%
-  );
+  background: linear-gradient(115deg, transparent 32%, var(--sheen) 48%, transparent 64%);
   opacity: 0;
   transform: translate3d(-40%, 0, 0);
-  transition: opacity 320ms ease, transform 720ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 240ms ease, transform 540ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .group:hover .sheen::after,
-.sheen:hover::after,
-.group:hover .card-media .sheen::after {
-  opacity: 0.55;
+.sheen:hover::after {
+  opacity: 0.35;
   transform: translate3d(40%, 0, 0);
 }
 
-/* Reduced motion: show everything, keep a gentle colour-only transition. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -392,8 +358,6 @@ html[lang="ar"] * {
     animation: none !important;
   }
 
-  /* The light sweep and the artwork zoom are pure decoration: drop them
-     entirely rather than letting them flash for 0.01ms. */
   .sheen::after {
     display: none;
   }
@@ -404,79 +368,127 @@ html[lang="ar"] * {
 }
 
 /* ------------------------------------------------------------------ */
-/* Surfaces                                                            */
+/* Marketplace Surfaces & Design System Primitives                     */
 /* ------------------------------------------------------------------ */
 @utility glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(14px) saturate(120%);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-subtle);
 }
 
 @utility surface {
   position: relative;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 96%, white 4%), var(--bg-card));
+  background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 1.15rem;
+  border-radius: 0.65rem;
   box-shadow: var(--card-shadow);
 }
 
 @utility glass-card {
   position: relative;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 92%, transparent), color-mix(in srgb, var(--bg-card) 78%, transparent));
-  backdrop-filter: blur(14px) saturate(115%);
-  -webkit-backdrop-filter: blur(14px) saturate(115%);
-  border: 1px solid var(--glass-border);
-  border-radius: 1.15rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.65rem;
   box-shadow: var(--card-shadow);
   transition:
-    border-color 260ms ease,
-    box-shadow 260ms ease,
-    transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
-
-  /* Hairline top highlight = "lit from above" glass. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(160deg, var(--glass-highlight), transparent 42%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
-  }
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-/* Hover lift + soft champagne edge glow. Opt-in so dense admin tables
-   don't wobble on hover. */
+@utility mp-card {
+  position: relative;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.65rem;
+  box-shadow: var(--card-shadow);
+}
+
 @utility lift {
   &:hover {
-    transform: translate3d(0, -4px, 0);
-    border-color: color-mix(in srgb, var(--champagne) 32%, var(--border-subtle));
-    box-shadow: var(--elev-hover), 0 0 0 1px color-mix(in srgb, var(--champagne) 10%, transparent);
+    transform: translate3d(0, -2px, 0);
+    border-color: color-mix(in srgb, var(--accent-red) 35%, var(--border-subtle));
+    box-shadow: var(--elev-hover);
   }
   &:active {
-    transform: translate3d(0, -1px, 0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @utility card-glow-red {
   &:hover {
-    border-color: color-mix(in srgb, var(--accent-red) 38%, var(--border-subtle));
-    box-shadow: var(--elev-hover), 0 0 34px -8px color-mix(in srgb, var(--accent-red) 28%, transparent);
+    border-color: color-mix(in srgb, var(--accent-red) 42%, var(--border-subtle));
+    box-shadow: var(--elev-hover);
   }
 }
 
 @utility card-glow-green {
   &:hover {
-    border-color: color-mix(in srgb, var(--accent-green) 38%, var(--border-subtle));
-    box-shadow: var(--elev-hover), 0 0 34px -8px color-mix(in srgb, var(--accent-green) 26%, transparent);
+    border-color: color-mix(in srgb, var(--accent-green) 42%, var(--border-subtle));
+    box-shadow: var(--elev-hover);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Marketplace Header Chrome                                           */
+/* ------------------------------------------------------------------ */
+.mp-header-top {
+  background: var(--mp-header-bg);
+  color: var(--mp-header-fg);
+  border-bottom: 1px solid var(--mp-header-border);
+}
+
+.mp-header-sub {
+  background: var(--mp-header-sub);
+  color: var(--mp-header-fg);
+  border-bottom: 1px solid var(--mp-header-border);
+}
+
+.mp-search-shell {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--mp-search-bg);
+  color: var(--mp-search-fg);
+  border: 2px solid transparent;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.mp-search-shell:focus-within {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
+}
+
+.mp-search-cat {
+  background: var(--mp-search-cat-bg);
+  color: var(--mp-search-cat-fg);
+  border-inline-end: 1px solid #d1d5db;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding-inline: 0.65rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.mp-search-cat:hover {
+  filter: brightness(0.96);
+}
+
+.mp-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f87171 0%, #ef4444 45%, #dc2626 100%);
+  color: #ffffff;
+  padding-inline: 0.95rem;
+  font-weight: 800;
+  transition: filter 150ms ease;
+}
+
+.mp-search-btn:hover {
+  filter: brightness(1.07);
 }
 
 /* ------------------------------------------------------------------ */
@@ -485,8 +497,8 @@ html[lang="ar"] * {
 @utility eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.6875rem;
+  gap: 0.4rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--champagne);
@@ -494,93 +506,73 @@ html[lang="ar"] * {
 
 html[lang="en"] .eyebrow,
 html[lang="en"] .tracking-luxe {
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
 }
 
 @utility title-luxe {
   font-weight: 800;
   letter-spacing: -0.015em;
-  line-height: 1.12;
-  /* Colour is intentionally inherited: the same heading style sits on both
-     ivory pages and dark panels, so it must never force the page ink. */
+  line-height: 1.18;
 }
 
 @utility text-gradient-dawn {
-  background: linear-gradient(
-    92deg,
-    var(--champagne-soft) 0%,
-    var(--champagne) 42%,
-    var(--dawn-rose) 100%
-  );
+  background: linear-gradient(92deg, #fbbf24 0%, #f59e0b 48%, #ef4444 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* On ivory the gradient darkens so it keeps its contrast … */
 [data-theme="light"] .text-gradient-dawn {
-  background: linear-gradient(92deg, #8a6a2b 0%, #b3541e 55%, #a3352c 100%);
+  background: linear-gradient(92deg, #b45309 0%, #dc2626 65%, #991b1b 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-/* … but panels stay dark in both themes, so inside them the champagne
-   gradient has to stay bright. */
 [data-theme="light"] :is(.hero-shell, .dawn-panel) .text-gradient-dawn {
-  background: linear-gradient(92deg, #f6ecd9 0%, #ecd9b4 42%, #f0a8a0 100%);
+  background: linear-gradient(92deg, #fde68a 0%, #fbbf24 50%, #fca5a5 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-/* Eyebrow rendered as a champagne pill (hero + dark panels). */
 @utility eyebrow-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--champagne) 34%, transparent);
-  background: color-mix(in srgb, var(--champagne) 10%, transparent);
-  color: var(--champagne);
+  gap: 0.4rem;
+  border-radius: 0.375rem;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
   font-size: 0.6875rem;
   font-weight: 700;
-  padding: 0.3rem 0.75rem;
+  padding: 0.22rem 0.6rem;
 }
 
-/* A deliberately dark showcase panel. It stays dark in BOTH themes, so it
-   re-declares the light-on-dark tokens locally — that keeps every nested
-   utility (text-muted, badges, glass, buttons) legible without per-element
-   overrides. */
+/* Dark commerce banner panel (used sparingly on showcase headers) */
 @utility dawn-panel {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: clamp(1.35rem, 3vw, 2rem);
-  border: 1px solid color-mix(in srgb, #ecd9b4 20%, transparent);
-  background: linear-gradient(152deg, #1b1420 0%, #231a26 54%, #100c15 100%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 44px 96px -54px rgba(0, 0, 0, 0.95);
-  color: #f5f1e8;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, #131921 0%, #1e293b 60%, #0f172a 100%);
+  box-shadow: var(--card-shadow);
+  color: #f8fafc;
 }
 
 .hero-shell,
 .dawn-panel {
-  --champagne: #ecd9b4;
-  --champagne-soft: #f6ecd9;
-  --foreground: #f2ede3;
-  --muted: #b7b0a3;
-  --border-subtle: rgba(255, 255, 255, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.055);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --champagne: #fbbf24;
+  --champagne-soft: #fde68a;
+  --foreground: #f8fafc;
+  --muted: #cbd5e1;
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --glass-bg: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.1);
   --hover-fill: rgba(255, 255, 255, 0.08);
-  --input-bg: rgba(255, 255, 255, 0.07);
-  --card-shadow: 0 20px 48px -30px rgba(0, 0, 0, 0.9);
-  --elev-hover: 0 26px 60px -34px rgba(0, 0, 0, 0.95);
-  /* Card/raised surfaces are reused inside panels (search bar, badges): on a
-     dark panel they must be translucent white, never the ivory page card. */
+  --input-bg: rgba(255, 255, 255, 0.08);
   --bg-card: rgba(255, 255, 255, 0.07);
-  --bg-raised: rgba(255, 255, 255, 0.09);
+  --bg-raised: rgba(255, 255, 255, 0.1);
 }
 
 /* ------------------------------------------------------------------ */
@@ -590,34 +582,74 @@ html[lang="en"] .tracking-luxe {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  border-radius: 0.75rem;
+  gap: 0.45rem;
+  border-radius: 0.5rem;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent-red) 92%, white 8%), var(--accent-red));
   color: #fff;
-  /* Contrast mitigation WITHOUT a colour change (docs/CONTRAST-REPORT.md):
-     white on the dark-theme red is 3.76:1, so labels stay bolder/larger to
-     meet the AA large/bold threshold. */
   font-weight: 800;
-  font-size: 0.9375rem;
-  padding: 0.7rem 1.3rem;
-  border: 1px solid color-mix(in srgb, var(--accent-red) 60%, black 10%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 14px 30px -16px color-mix(in srgb, var(--accent-red) 70%, transparent);
+  font-size: 0.875rem;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--accent-red) 75%, black 18%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
   transition:
-    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    box-shadow 200ms ease,
-    filter 200ms ease;
+    transform 120ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease;
   &:hover {
     filter: brightness(1.06);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.22) inset,
-      0 18px 38px -14px color-mix(in srgb, var(--accent-red) 78%, transparent);
-    transform: translate3d(0, -1px, 0);
   }
   &:active {
-    transform: translate3d(0, 1px, 0) scale(0.985);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset;
+    transform: scale(0.99);
+  }
+  &:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+@utility btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  color: var(--foreground);
+  font-weight: 700;
+  font-size: 0.875rem;
+  padding: 0.58rem 1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: border-color 150ms ease, background 150ms ease;
+  &:hover {
+    border-color: var(--border-strong);
+    background: var(--hover-fill);
+  }
+  &:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+@utility btn-buy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%);
+  color: #111827;
+  font-weight: 800;
+  font-size: 0.875rem;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid #d97706;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition: filter 150ms ease, transform 120ms ease;
+  &:hover {
+    filter: brightness(1.04);
+  }
+  &:active {
+    transform: scale(0.99);
   }
   &:disabled {
     opacity: 0.5;
@@ -629,25 +661,21 @@ html[lang="en"] .tracking-luxe {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  border-radius: 0.75rem;
+  gap: 0.45rem;
+  border-radius: 0.5rem;
   border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-card) 72%, transparent);
+  background: var(--bg-card);
   color: var(--foreground);
   font-weight: 600;
-  padding: 0.7rem 1.3rem;
-  transition:
-    border-color 200ms ease,
-    background 200ms ease,
-    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    box-shadow 200ms ease;
+  font-size: 0.875rem;
+  padding: 0.58rem 1rem;
+  transition: border-color 160ms ease, background 160ms ease;
   &:hover {
-    border-color: color-mix(in srgb, var(--champagne) 45%, var(--border-subtle));
-    background: color-mix(in srgb, var(--champagne) 8%, transparent);
-    box-shadow: 0 0 24px -12px var(--glow-ring);
+    border-color: var(--border-strong);
+    background: var(--hover-fill);
   }
   &:active {
-    transform: scale(0.985);
+    transform: scale(0.99);
   }
   &:disabled {
     opacity: 0.5;
@@ -659,21 +687,17 @@ html[lang="en"] .tracking-luxe {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-card) 80%, transparent);
+  background: var(--bg-card);
   color: var(--foreground);
-  transition:
-    border-color 200ms ease,
-    color 200ms ease,
-    background 200ms ease,
-    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
   &:hover {
-    border-color: color-mix(in srgb, var(--champagne) 40%, var(--border-subtle));
-    color: var(--champagne);
+    border-color: var(--border-strong);
+    background: var(--hover-fill);
   }
   &:active {
-    transform: scale(0.94);
+    transform: scale(0.96);
   }
 }
 
@@ -682,47 +706,37 @@ html[lang="en"] .tracking-luxe {
 /* ------------------------------------------------------------------ */
 @utility input-dark {
   width: 100%;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   border: 1px solid var(--border-subtle);
   background: var(--input-bg);
   color: var(--foreground);
-  padding: 0.7rem 0.95rem;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.875rem;
   outline: none;
-  transition: border-color 180ms ease, box-shadow 220ms ease, background 180ms ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
   &::placeholder {
     color: color-mix(in srgb, var(--muted) 85%, transparent);
   }
   &:hover {
-    border-color: color-mix(in srgb, var(--foreground) 18%, var(--border-subtle));
+    border-color: var(--border-strong);
   }
   &:focus {
-    border-color: color-mix(in srgb, var(--champagne) 55%, var(--border-subtle));
-    box-shadow:
-      0 0 0 3px color-mix(in srgb, var(--champagne) 16%, transparent),
-      0 12px 30px -22px var(--glow-ring);
+    border-color: var(--accent-red);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-red) 16%, transparent);
   }
 }
 
-/* Premium search shell used on the hero and the catalogue toolbar. */
 @utility search-luxe {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: 1rem;
-  border: 1px solid var(--glass-border);
-  background: color-mix(in srgb, var(--bg-card) 65%, transparent);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 24px 60px -34px rgba(0, 0, 0, 0.9);
-  transition: border-color 240ms ease, box-shadow 240ms ease;
+  gap: 0.45rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--input-bg);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
   &:focus-within {
-    border-color: color-mix(in srgb, var(--champagne) 55%, transparent);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.1) inset,
-      0 0 0 3px color-mix(in srgb, var(--champagne) 16%, transparent),
-      0 30px 70px -34px var(--glow-ring);
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
   }
 }
 
@@ -732,174 +746,94 @@ html[lang="en"] .tracking-luxe {
 @utility badge-green {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent-green) 32%, transparent);
-  background: color-mix(in srgb, var(--accent-green) 10%, transparent);
+  gap: 0.3rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--accent-green) 34%, transparent);
+  background: color-mix(in srgb, var(--accent-green) 12%, transparent);
   color: var(--accent-green);
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.55rem;
 }
 
 @utility badge-red {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent-red) 32%, transparent);
-  background: color-mix(in srgb, var(--accent-red) 10%, transparent);
+  gap: 0.3rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--accent-red) 34%, transparent);
+  background: color-mix(in srgb, var(--accent-red) 12%, transparent);
   color: var(--accent-red);
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.55rem;
+}
+
+@utility badge-deal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 0.25rem;
+  background: #cc0c39;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.18rem 0.5rem;
 }
 
 @utility badge-neutral {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
+  gap: 0.3rem;
+  border-radius: 0.375rem;
   border: 1px solid var(--border-subtle);
-  background: var(--hover-fill);
+  background: var(--bg-raised);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.25rem 0.7rem;
+  padding: 0.18rem 0.55rem;
 }
 
 @utility badge-champagne {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
+  gap: 0.3rem;
+  border-radius: 0.375rem;
   border: 1px solid color-mix(in srgb, var(--champagne) 38%, transparent);
-  background: color-mix(in srgb, var(--champagne) 12%, transparent);
+  background: color-mix(in srgb, var(--champagne) 14%, transparent);
   color: var(--champagne);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 0.25rem 0.7rem;
+  padding: 0.18rem 0.55rem;
 }
 
 /* ------------------------------------------------------------------ */
-/* Hero                                                                */
+/* Compact Marketplace Hero                                            */
 /* ------------------------------------------------------------------ */
 @utility hero-shell {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: clamp(1.35rem, 3vw, 2.25rem);
-  border: 1px solid color-mix(in srgb, var(--champagne) 16%, var(--border-subtle));
+  border-radius: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background:
-    radial-gradient(120% 130% at 12% -20%, color-mix(in srgb, var(--ambient-2) 160%, transparent), transparent 60%),
-    radial-gradient(110% 120% at 92% -10%, color-mix(in srgb, var(--ambient-3) 150%, transparent), transparent 62%),
-    linear-gradient(168deg, #0e0e16 0%, #121019 46%, #0a0a11 100%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 44px 100px -50px rgba(0, 0, 0, 0.95);
-  color: #f5f1e8;
+    radial-gradient(90% 120% at 95% 0%, rgba(239, 68, 68, 0.22), transparent 55%),
+    radial-gradient(80% 100% at 5% 100%, rgba(245, 158, 11, 0.14), transparent 55%),
+    linear-gradient(135deg, #131921 0%, #1b2533 55%, #0f172a 100%);
+  box-shadow: var(--card-shadow);
+  color: #f8fafc;
 }
 
-[data-theme="light"] .hero-shell {
-  background:
-    radial-gradient(120% 130% at 10% -25%, rgba(255, 236, 209, 0.9), transparent 58%),
-    radial-gradient(110% 120% at 94% -12%, rgba(255, 214, 208, 0.65), transparent 60%),
-    linear-gradient(168deg, #17141a 0%, #221a24 52%, #14101a 100%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 40px 90px -52px rgba(58, 40, 20, 0.55);
-}
-
-/* Slow aurora inside the hero only — cheap, contained, GPU-composited. */
 .hero-aurora {
-  position: absolute;
-  inset: -20% -10%;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(38% 46% at 22% 24%, rgba(236, 217, 180, 0.20), transparent 62%),
-    radial-gradient(34% 40% at 78% 18%, rgba(240, 168, 160, 0.16), transparent 64%),
-    radial-gradient(42% 44% at 62% 88%, rgba(179, 166, 240, 0.14), transparent 68%);
-  filter: blur(18px);
-  animation: hero-aurora 34s ease-in-out infinite alternate;
-}
-
-@keyframes hero-aurora {
-  from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
-  to   { transform: translate3d(2%, 1.5%, 0) scale(1.06); }
-}
-
-.hero-ornaments {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.55;
+  background: radial-gradient(45% 60% at 80% 20%, rgba(245, 158, 11, 0.12), transparent 70%);
 }
 
-.hero-ornament-ring {
-  position: absolute;
-  border: 1px solid rgba(236, 217, 180, 0.16);
-  border-radius: 50%;
-}
-
-/* Glass "3D" E-Vora mark */
-.hero-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: clamp(6.5rem, 22vw, 12.5rem);
-  aspect-ratio: 1;
-  border-radius: 2rem;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background:
-    linear-gradient(150deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.03) 42%, rgba(0, 0, 0, 0.22)),
-    linear-gradient(160deg, rgba(236, 217, 180, 0.22), rgba(240, 168, 160, 0.12) 58%, rgba(179, 166, 240, 0.16));
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 -24px 48px -30px rgba(236, 217, 180, 0.55) inset,
-    0 40px 80px -30px rgba(0, 0, 0, 0.85),
-    0 0 90px -30px rgba(236, 217, 180, 0.45);
-  backdrop-filter: blur(10px) saturate(140%);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  transform: perspective(900px) rotateX(8deg) rotateY(-10deg);
-  transform-style: preserve-3d;
-  transition: transform 600ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.hero-mark::after {
-  content: "";
-  position: absolute;
-  inset: 8% 8% 26% 8%;
-  border-radius: 1.4rem;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 70%);
-  filter: blur(6px);
-  pointer-events: none;
-}
-
-.hero-mark-letter {
-  position: relative;
-  z-index: 1;
-  font-size: clamp(4rem, 9vw, 6rem);
-  font-weight: 900;
-  line-height: 1;
-  background: linear-gradient(178deg, #fffdf6 8%, #ecd9b4 52%, #c9a568 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
-}
-
-@media (hover: hover) {
-  .hero-mark:hover {
-    transform: perspective(900px) rotateX(2deg) rotateY(2deg) translate3d(0, -4px, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-aurora { animation: none; }
-  .sheen::after { display: none; }
-  .hero-mark { transition: none; }
+.hero-ornaments {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ */
@@ -910,23 +844,20 @@ html[lang="en"] .tracking-luxe {
   overflow: hidden;
   isolation: isolate;
   background: linear-gradient(160deg, var(--art-from), var(--art-via) 55%, var(--art-to));
-  transition: filter 400ms ease;
 }
 
-/* Image zoom is applied to the product's own artwork layer (background
-   image or <img>), never to text. */
 .card-media-zoom {
   position: absolute;
   inset: 0;
   background-size: cover;
   background-position: center;
   transform: scale(1.001);
-  transition: transform 700ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .group:hover .card-media-zoom,
 .group:focus-visible .card-media-zoom {
-  transform: scale(1.055);
+  transform: scale(1.045);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -937,7 +868,6 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* Product art tile (emoji-based imagery on a themed gradient) */
 @utility product-art {
   position: relative;
   isolation: isolate;
@@ -946,27 +876,9 @@ html[lang="en"] .tracking-luxe {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(18rem 12rem at 50% 0%, var(--tile-glow), transparent 70%),
+    radial-gradient(14rem 10rem at 50% 15%, var(--tile-glow), transparent 72%),
     linear-gradient(180deg, var(--tile-from) 0%, var(--tile-to) 100%);
   user-select: none;
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    z-index: 0;
-    inset: 14%;
-    border: 1px solid color-mix(in srgb, var(--accent-red) 22%, transparent);
-    border-radius: 50%;
-    transform: rotate(-24deg) scaleY(0.62);
-    pointer-events: none;
-  }
-
-  &::after {
-    inset: 22% 10%;
-    border-color: color-mix(in srgb, var(--accent-green) 20%, transparent);
-    transform: rotate(31deg) scaleY(0.72);
-  }
 }
 
 .product-art-mark {
@@ -974,39 +886,32 @@ html[lang="en"] .tracking-luxe {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.5em;
+  width: 1.55em;
   aspect-ratio: 1;
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 0.34em;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--bg-raised) 92%, white 8%), var(--bg-card));
-  box-shadow:
-    0 18px 40px color-mix(in srgb, var(--bg-deep) 50%, transparent),
-    inset 0 1px color-mix(in srgb, white 8%, transparent);
+  border-radius: 0.32em;
+  background: var(--bg-card);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
   line-height: 1;
-  transform: rotate(-4deg);
-  transition: transform 240ms ease, box-shadow 240ms ease;
+  transition: transform 200ms ease;
 }
 
 .group:hover .product-art-mark {
-  transform: translateY(-3px) rotate(0deg);
-  box-shadow:
-    0 22px 45px color-mix(in srgb, var(--bg-deep) 60%, transparent),
-    inset 0 1px color-mix(in srgb, white 10%, transparent);
+  transform: scale(1.05);
 }
 
-/* Skeleton shimmer for pending lists. */
 @utility skeleton {
   position: relative;
   overflow: hidden;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
   &::after {
     content: "";
     position: absolute;
     inset: 0;
     transform: translate3d(-100%, 0, 0);
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 8%, transparent), transparent);
-    animation: skeleton-sweep 1.6s ease-in-out infinite;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 9%, transparent), transparent);
+    animation: skeleton-sweep 1.5s ease-in-out infinite;
   }
 }
 
@@ -1014,146 +919,64 @@ html[lang="en"] .tracking-luxe {
   to { transform: translate3d(100%, 0, 0); }
 }
 
-/* Section divider with a faint dawn line. */
 @utility divider-luxe {
   height: 1px;
   border: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--champagne) 26%, transparent) 22%,
-    color-mix(in srgb, var(--foreground) 14%, transparent) 50%,
-    color-mix(in srgb, var(--champagne) 26%, transparent) 78%,
-    transparent
-  );
+  background: var(--border-subtle);
 }
 
 /* ------------------------------------------------------------------ */
-/* Header                                                              */
+/* Header Scroll State                                                 */
 /* ------------------------------------------------------------------ */
 .site-header {
-  transition:
-    background-color 320ms ease,
-    border-color 320ms ease,
-    box-shadow 320ms ease,
-    backdrop-filter 320ms ease;
+  transition: box-shadow 200ms ease;
 }
 
 .site-header[data-scrolled="true"] {
-  background: color-mix(in srgb, var(--bg-base) 78%, transparent);
-  box-shadow: 0 18px 40px -34px rgba(0, 0, 0, 0.9);
-}
-
-.nav-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  border-radius: 0.7rem;
-  padding: 0.55rem 0.7rem;
-  color: var(--muted);
-  transition: color 200ms ease, background-color 200ms ease, transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.nav-link:hover {
-  color: var(--foreground);
-  background: var(--hover-fill);
-}
-
-.nav-link::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0.7rem;
-  bottom: 0.25rem;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--champagne), transparent);
-  opacity: 0;
-  transform: scaleX(0.4);
-  transition: opacity 260ms ease, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.nav-link[data-active="true"] {
-  color: var(--foreground);
-  background: var(--hover-fill);
-}
-
-.nav-link[data-active="true"]::after {
-  opacity: 0.9;
-  transform: scaleX(1);
-}
-
-.nav-link:hover::after {
-  opacity: 0.8;
-  transform: scaleX(1);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
 }
 
 /* ------------------------------------------------------------------ */
-/* Authentication motif                                                */
+/* Authentication motif & OTP                                          */
 /* ------------------------------------------------------------------ */
 .auth-orbit {
   position: relative;
-  width: 5rem;
-  height: 5rem;
-  margin: 0 auto 1.25rem;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin: 0 auto 1rem;
   display: grid;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--accent-red) 32%, transparent);
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent-red) 12%, transparent), transparent 68%);
-}
-
-.auth-orbit::before,
-.auth-orbit::after {
-  content: "";
-  position: absolute;
-  inset: -0.55rem;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 50%;
-  transform: rotate(-28deg) scaleY(0.58);
-}
-
-.auth-orbit::after {
-  inset: -0.35rem;
-  transform: rotate(34deg) scaleY(0.7);
-  border-color: color-mix(in srgb, var(--accent-green) 24%, transparent);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--accent-red) 10%, var(--bg-raised));
 }
 
 .auth-orbit-core {
   display: grid;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.4rem;
+  height: 2.4rem;
   place-items: center;
-  border-radius: 0.75rem;
+  border-radius: 0.6rem;
   background: linear-gradient(135deg, var(--accent-red), var(--accent-red-dim));
-  box-shadow: 0 0 24px color-mix(in srgb, var(--accent-red) 30%, transparent);
   color: white;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 900;
 }
 
 .auth-orbit-dot {
   position: absolute;
-  inset-block-start: -0.3rem;
-  inset-inline-end: 0.45rem;
-  width: 0.55rem;
-  height: 0.55rem;
+  inset-block-start: -0.25rem;
+  inset-inline-end: -0.25rem;
+  width: 0.6rem;
+  height: 0.6rem;
   border-radius: 50%;
   background: var(--accent-green);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-green) 70%, transparent);
-  animation: orbit-pulse 2s ease-in-out infinite;
 }
 
-@keyframes orbit-pulse {
-  50% { transform: scale(0.72); opacity: 0.58; }
-}
-
-/* ------------------------------------------------------------------ */
-/* OTP inputs                                                          */
-/* ------------------------------------------------------------------ */
 .otp-inputs {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.5rem;
   max-width: 24rem;
   margin-inline: auto;
 }
@@ -1161,32 +984,30 @@ html[lang="en"] .tracking-luxe {
 .otp-cell {
   min-width: 0;
   width: 100%;
-  height: 3.5rem;
+  height: 3.35rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   background: var(--input-bg);
   color: var(--foreground);
   font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 700;
   text-align: center;
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .otp-cell:focus {
-  border-color: color-mix(in srgb, var(--champagne) 60%, var(--border-subtle));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--champagne) 16%, transparent);
-  transform: translateY(-1px);
+  border-color: var(--accent-red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-red) 16%, transparent);
 }
 
 @media (max-width: 380px) {
   .otp-inputs { gap: 0.35rem; }
-  .otp-cell { height: 3.1rem; font-size: 1.1rem; }
+  .otp-cell { height: 3rem; font-size: 1.05rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-orbit-dot { animation: none; }
   .product-art-mark,
   .group:hover .product-art-mark {
     transition: none;
@@ -1196,16 +1017,14 @@ html[lang="en"] .tracking-luxe {
 
 /* ------------------------------------------------------------------ */
 /* Navigation drawer (P0-1)                                            */
-/* Anchored to the inline-end edge: right in LTR, left in RTL.          */
 /* ------------------------------------------------------------------ */
 .drawer-panel {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 96%, transparent), var(--bg-base));
+  background: var(--bg-card);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .drawer-panel {
-    animation: evora-drawer-in 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    animation: evora-drawer-in 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
   html[dir="rtl"] .drawer-panel {
     animation-name: evora-drawer-in-rtl;
@@ -1222,30 +1041,19 @@ html[lang="en"] .tracking-luxe {
 
 /* ==================================================================== */
 /* Wave 6 — command storefront, dashboards and the 60fps motion system  */
-/*                                                                      */
-/* Rules of engagement:                                                 */
-/*  • only `opacity` + `transform` are animated (compositor only, no     */
-/*    layout, no paint of the text layer) — 60fps on a mid-range phone;  */
-/*  • no animation library, no CDN asset, no inline <style>: everything  */
-/*    is a class here, so the nonce CSP keeps zero `unsafe-inline`;      */
-/*  • logical properties only (`inset-inline`, `padding-inline`,         */
-/*    `border-inline-start`, `margin-inline`) so RTL is free;            */
-/*  • every non-essential motion is switched off under                    */
-/*    `prefers-reduced-motion: reduce` (see the block at the end).       */
 /* ==================================================================== */
 
 :root {
   --ease-out-luxe: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 140ms;
-  --dur-base: 240ms;
-  --dur-slow: 420ms;
+  --dur-base: 200ms;
+  --dur-slow: 340ms;
 }
 
-/* --- Entrance choreography ------------------------------------------ */
 @keyframes evora-fade-slide-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
@@ -1256,7 +1064,7 @@ html[lang="en"] .tracking-luxe {
 @keyframes evora-fade-scale-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
+    transform: translate3d(0, 8px, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -1264,27 +1072,23 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* `.stagger` animates its direct children in sequence using `--i`
-   (set inline by the caller, 0..n) — no timers, no observer needed. */
 @utility stagger {
   & > * {
     animation: evora-fade-slide-up var(--dur-slow) var(--ease-out-luxe) both;
-    animation-delay: calc(var(--i, 0) * 55ms);
+    animation-delay: calc(var(--i, 0) * 40ms);
   }
 }
 
 @utility enter-up {
   animation: evora-fade-slide-up var(--dur-slow) var(--ease-out-luxe) both;
-  animation-delay: calc(var(--i, 0) * 55ms);
+  animation-delay: calc(var(--i, 0) * 40ms);
 }
 
 @utility enter-pop {
   animation: evora-fade-scale-in var(--dur-base) var(--ease-out-luxe) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
+  animation-delay: calc(var(--i, 0) * 35ms);
 }
 
-/* --- Tactile surface physics ---------------------------------------- */
-/* Crisp -2px hover lift with a champagne edge and a soft inner sheen. */
 @utility tactile {
   transition:
     transform var(--dur-base) var(--ease-out-luxe),
@@ -1294,13 +1098,13 @@ html[lang="en"] .tracking-luxe {
 
   &:hover {
     transform: translate3d(0, -2px, 0);
-    border-color: color-mix(in srgb, var(--champagne) 34%, var(--border-subtle));
+    border-color: color-mix(in srgb, var(--accent-red) 35%, var(--border-subtle));
     box-shadow: var(--elev-hover);
   }
 
   &:active {
-    transform: translate3d(0, 0, 0) scale(0.985);
-    transition-duration: 90ms;
+    transform: translate3d(0, 0, 0) scale(0.99);
+    transition-duration: 80ms;
   }
 
   &:focus-visible {
@@ -1309,62 +1113,30 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* Border luminescence that sweeps once on hover (GPU only). */
 @utility sheen-edge {
   position: relative;
   isolation: isolate;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      120deg,
-      transparent 20%,
-      color-mix(in srgb, var(--champagne) 55%, transparent) 50%,
-      transparent 80%
-    );
-    background-size: 220% 220%;
-    background-position: 130% 0;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  &:hover::after,
-  &:focus-within::after {
-    opacity: 1;
-    animation: evora-edge-sweep 900ms var(--ease-out-luxe);
-  }
 }
 
 @keyframes evora-edge-sweep {
-  from { background-position: 130% 0; }
-  to { background-position: -30% 0; }
+  from { opacity: 0.4; transform: translate3d(-4%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* --- Cart badge micro-feedback -------------------------------------- */
 @keyframes evora-badge-pop {
-  0% { transform: scale(0.72); }
-  55% { transform: scale(1.18); }
+  0% { transform: scale(0.75); }
+  55% { transform: scale(1.16); }
   100% { transform: scale(1); }
 }
 
 .badge-pop {
-  animation: evora-badge-pop 380ms var(--ease-out-luxe);
+  animation: evora-badge-pop 320ms var(--ease-out-luxe);
 }
 
-/* --- Vault unsealing ------------------------------------------------ */
-/* A one-shot reveal: the sealed plate wipes away and the code rises. */
 @keyframes evora-vault-unseal {
   0% {
     opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.98);
+    transform: translate3d(0, 6px, 0) scale(0.985);
     filter: blur(2px);
   }
   60% {
@@ -1382,7 +1154,7 @@ html[lang="en"] .tracking-luxe {
 }
 
 .vault-unseal {
-  animation: evora-vault-unseal 420ms var(--ease-out-luxe) both;
+  animation: evora-vault-unseal 380ms var(--ease-out-luxe) both;
 }
 
 .vault-scanline::before {
@@ -1394,32 +1166,29 @@ html[lang="en"] .tracking-luxe {
   background: linear-gradient(
     180deg,
     transparent,
-    color-mix(in srgb, var(--champagne) 22%, transparent),
+    color-mix(in srgb, var(--champagne) 20%, transparent),
     transparent
   );
   animation: evora-vault-scan 1.6s linear infinite;
   pointer-events: none;
 }
 
-/* --- Panels, rails and dense dashboard surfaces --------------------- */
 @utility command-panel {
   position: relative;
-  border-radius: 1.25rem;
-  border: 1px solid var(--glass-border);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 94%, transparent), color-mix(in srgb, var(--bg-base) 88%, transparent));
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
   box-shadow: var(--card-shadow);
 }
 
 @utility kpi-tile {
   position: relative;
   overflow: hidden;
-  border-radius: 1rem;
+  border-radius: 0.65rem;
   border: 1px solid var(--border-subtle);
-  background:
-    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--champagne) 8%, transparent), transparent 55%),
-    color-mix(in srgb, var(--bg-card) 90%, transparent);
-  padding: 1rem 1.05rem;
+  background: var(--bg-card);
+  padding: 0.9rem 1rem;
+  box-shadow: var(--card-shadow);
 
   & strong {
     font-variant-numeric: tabular-nums;
@@ -1427,13 +1196,10 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* Horizontally scrollable rail with a hidden scrollbar (sm and up only —
-   on phones the same destinations live in the navigation drawer so the
-   320px viewport never overflows). */
 @utility rail-scroll {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -1449,19 +1215,18 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* --- Responsive container + tap targets ----------------------------- */
 @utility shell {
   margin-inline: auto;
   width: 100%;
-  max-width: 80rem; /* 1280px — the honest max-w-7xl reading */
-  padding-inline: 1rem;
+  max-width: 80rem;
+  padding-inline: 0.75rem;
 
   @media (min-width: 640px) {
     padding-inline: 1.5rem;
   }
 
   @media (min-width: 1536px) {
-    max-width: 88rem; /* 1408px: wide monitors keep dense, not stretched */
+    max-width: 90rem;
   }
 }
 
@@ -1474,19 +1239,13 @@ html[lang="en"] .tracking-luxe {
   justify-content: center;
 }
 
-/* Phones must never scroll sideways. `clip` (not `hidden`) keeps
-   `position: sticky` working for the header. */
 @media (max-width: 639px) {
   html {
     overflow-x: clip;
   }
 }
 
-/* --- Arabic typography law ------------------------------------------ */
-/* Connected Arabic script must never be tracked out: positive
-   letter-spacing shreds the joins. Any tracking utility is neutralised
-   under RTL, in both themes. */
-[dir="rtl"] :is(.eyebrow, .tracking-luxe, .badge-champagne, .badge-neutral, .badge-green, .badge-red) {
+[dir="rtl"] :is(.eyebrow, .tracking-luxe, .badge-champagne, .badge-neutral, .badge-green, .badge-red, .badge-deal) {
   letter-spacing: normal !important;
 }
 
@@ -1494,12 +1253,10 @@ html[lang="en"] .tracking-luxe {
   letter-spacing: normal;
 }
 
-/* Numbers inside Arabic sentences stay LTR-ordered and legible. */
 [dir="rtl"] .tabular-nums {
   font-feature-settings: "tnum" 1;
 }
 
-/* --- Accessibility: reduced motion ---------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .stagger > *,
   .enter-up,

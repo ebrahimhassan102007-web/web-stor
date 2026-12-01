@@ -1,344 +1,540 @@
 "use client";
 
-import { csrfFetch } from "@/lib/security/csrf-client";
-
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useCart } from "@/components/cart-provider";
-import { useI18n } from "@/components/locale-provider";
+import { useEffect, useState, type FormEvent } from "react";
+import { csrfFetch } from "@/lib/security/csrf-client";
 import { HoneypotField } from "@/components/honeypot-field";
 import { HONEYPOT_FIELD } from "@/lib/security/honeypot";
-import { checkoutSchema } from "@/lib/validation";
 import { formatCents } from "@/lib/money";
-import {
-  fill,
-  locName,
-  REGION_CODES,
-  type RegionCode,
-} from "@/lib/i18n/dictionary";
+import { useCart } from "@/components/cart-provider";
+import { useI18n } from "@/components/locale-provider";
+import { AlertBanner, BreadcrumbNav, EmptyStateBox, StepIndicator } from "@/components/ui/marketplace";
+import { fill, locName } from "@/lib/i18n/dictionary";
 
-type CartSummary = {
-  items: {
-    id: number;
-    name: string;
-    nameAr: string;
-    quantity: number;
-    lineTotalCents: number;
-    inputType: string;
-    inputValue: string | null;
-  }[];
-  itemCount: number;
-  subtotalCents: number;
-  totalCents: number;
+type SummaryLine = {
+  id: number;
+  quantity: number;
+  lineTotalCents: number;
+  inputValue: string | null;
+  product: { name: string; nameAr: string; icon: string };
 };
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { refresh } = useCart();
+  const { refresh: refreshBadge } = useCart();
   const { locale, t } = useI18n();
-  const [cart, setCart] = useState<CartSummary | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [formError, setFormError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [promoInput, setPromoInput] = useState("");
-  const [promoCode, setPromoCode] = useState("");
-  const [promoDiscountCents, setPromoDiscountCents] = useState(0);
-  const [promoMessage, setPromoMessage] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"demo" | "wallet">("demo");
-  // S-25 honeypot: invisible to humans, zero layout impact.
-  const [honeypot, setHoneypot] = useState("");
-  const checkoutKey = useRef<string | null>(null);
+  const isAr = locale === "ar";
 
-  const load = useCallback(async () => {
-    try {
-      const res = await csrfFetch("/api/cart", { cache: "no-store" });
-      const body = await res.json();
-      if (body?.ok) setCart(body.data);
-    } catch {
-      setFormError(t.checkout.errLoad);
-    }
-  }, [t]);
+  const [lines, setLines] = useState<SummaryLine[]>([]);
+  const [subtotalCents, setSubtotalCents] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [nameErr, setNameErr] = useState("");
+  const [emailErr, setEmailErr] = useState("");
+  const [hp, setHp] = useState("");
+
+  const [paymentMethod, setPaymentMethod] = useState<"demo" | "wallet">("demo");
+  const [promoCode, setPromoCode] = useState("");
+  const [promoPreview, setPromoPreview] = useState<{
+    discountCents: number;
+    totalCents: number;
+  } | null>(null);
+  const [promoMsg, setPromoMsg] = useState("");
+
+  const [form, setForm] = useState({
+    customerName: "",
+    email: "",
+    addressLine1: "",
+    city: "",
+    postalCode: "",
+    country: "",
+  });
 
   useEffect(() => {
-    // State is set only after the awaited fetch resolves (not synchronously).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
+    Promise.all([
+      fetch("/api/cart", { cache: "no-store" }).then((r) => r.json()),
+      fetch("/api/auth/session", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([cartBody, sessionBody]) => {
+        if (cartBody?.ok) {
+          setLines(cartBody.data.items);
+          setSubtotalCents(cartBody.data.subtotalCents);
+        }
+        const u = sessionBody?.data?.user as
+          | { displayName?: string | null; email?: string | null }
+          | null
+          | undefined;
+        if (u) {
+          setForm((prev) => ({
+            ...prev,
+            customerName: prev.customerName || u.displayName || "",
+            email: prev.email || u.email || "",
+          }));
+        }
+      })
+      .catch(() => setError(t.checkout.errLoad))
+      .finally(() => setLoading(false));
+  }, [t.checkout.errLoad]);
+
+  // Compute live visual step progression (1..4 on Checkout, Step 5 on Confirmation).
+  const activeStep =
+    form.customerName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+      ? submitting
+        ? 4
+        : 3
+      : 1;
+
+  const steps = [
+    { label: t.mp.checkout.step1 },
+    { label: t.mp.checkout.step2 },
+    { label: t.mp.checkout.step3 },
+    { label: t.mp.checkout.step4 },
+    { label: t.mp.checkout.step5 },
+  ];
 
   async function applyPromo() {
-    if (!cart || !promoInput.trim()) return;
-    setPromoMessage("");
-    try {
-      const response = await csrfFetch("/api/promo/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promoInput, subtotalCents: cart.subtotalCents }) });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.ok) { setPromoCode(""); setPromoDiscountCents(0); setPromoMessage(locale === "ar" ? "كود الخصم غير متاح أو غير مستوفٍ للشروط." : "This promo code is unavailable or its conditions are not met."); return; }
-      setPromoCode(result.data.code);
-      setPromoDiscountCents(result.data.discountCents);
-      setPromoMessage(locale === "ar" ? "تم تطبيق كود الخصم." : "Promo code applied.");
-    } catch { setPromoMessage(locale === "ar" ? "تعذر التحقق من الكود." : "Could not validate the code."); }
-  }
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (submitting) return;
-    setFormError("");
-    setFieldErrors({});
-
-    // Client-side validation with the SAME Zod schema the server enforces,
-    // with localized messages for the two fields we collect.
-    const parsed = checkoutSchema.safeParse(values);
-    if (!parsed.success) {
-      const raw = parsed.error.flatten().fieldErrors as Record<string, string[]>;
-      const localized: Record<string, string[]> = { ...raw };
-      if (raw.customerName) localized.customerName = [t.checkout.errName];
-      if (raw.email) localized.email = [t.checkout.errEmail];
-      setFieldErrors(localized);
+    setPromoMsg("");
+    if (!promoCode.trim()) {
+      setPromoPreview(null);
       return;
     }
+    const res = await csrfFetch("/api/promo/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ promoCode }),
+    });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.ok) {
+      setPromoPreview({
+        discountCents: body.data.discountCents,
+        totalCents: body.data.totalCents,
+      });
+      setPromoMsg(isAr ? "تم تطبيق كود الخصم بنجاح." : "Promo code applied.");
+    } else {
+      setPromoPreview(null);
+      setPromoMsg(isAr ? "الكود غير صالح أو غير متاح." : "Promo code is invalid or ineligible.");
+    }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNameErr("");
+    setEmailErr("");
+
+    let hasClientErr = false;
+    if (form.customerName.trim().length < 2) {
+      setNameErr(t.checkout.errName);
+      hasClientErr = true;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setEmailErr(t.checkout.errEmail);
+      hasClientErr = true;
+    }
+    if (hasClientErr) return;
 
     setSubmitting(true);
-    checkoutKey.current ??= window.crypto.randomUUID();
     try {
-      const checkoutUrl = paymentMethod === "wallet" ? "/api/checkout?payment=wallet" : "/api/checkout";
-      const res = await csrfFetch(checkoutUrl, {
+      const res = await csrfFetch("/api/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": checkoutKey.current },
-        body: JSON.stringify({ ...parsed.data, paymentMethod, ...(promoCode ? { promoCode } : {}), [HONEYPOT_FIELD]: honeypot }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          paymentMethod,
+          promoCode: promoCode || undefined,
+          [HONEYPOT_FIELD]: hp,
+        }),
       });
       const body = await res.json().catch(() => null);
       if (res.ok && body?.ok) {
-        await refresh();
-        router.push(
-          `/checkout/success?order=${encodeURIComponent(body.data.orderNumber)}`,
-        );
+        await refreshBadge();
+        const ref = encodeURIComponent(body.data.orderNumber);
+        router.push(`/checkout/success?order=${ref}`);
         return;
       }
-      if (body?.error === "CHECKOUT_DISABLED") {
-        setFormError(t.checkout.disabled);
-      } else if (body?.error === "INVALID_FULFILLMENT_TARGET") {
-        setFormError(t.add.targetInvalid);
-      } else if (body?.error === "RATE_LIMITED") {
-        setFormError(t.checkout.errRateLimited);
-      } else if (body?.error === "INSUFFICIENT_STOCK") {
-        const name = body?.details?.productName?.[0] ?? "";
-        setFormError(fill(t.checkout.errStock, { name }));
-      } else if (body?.error === "INSUFFICIENT_WALLET_FUNDS") {
-        setFormError(locale === "ar" ? "رصيد المحفظة غير كافٍ لإتمام الطلب." : "Your wallet balance is insufficient for this order.");
-      } else if (body?.error === "PROMO_UNAVAILABLE") {
-        setFormError(locale === "ar" ? "تعذر تطبيق كود الخصم عند إتمام الطلب." : "The promo code could not be applied at checkout.");
-      } else if (body?.error === "CART_EMPTY") {
-        setFormError(t.checkout.nothingText);
+      const code = body?.error;
+      if (code === "CHECKOUT_DISABLED") setError(t.checkout.disabled);
+      else if (code === "RATE_LIMITED") setError(t.checkout.errRateLimited);
+      else if (code === "INSUFFICIENT_FUNDS") {
+        setError(
+          isAr
+            ? "رصيد المحفظة غير كافٍ لإتمام هذا الطلب."
+            : "Insufficient wallet balance for this order.",
+        );
+      } else if (code === "AUTH_REQUIRED") {
+        setError(
+          isAr
+            ? "يلزم تسجيل الدخول للدفع من المحفظة."
+            : "Sign in to pay with your E-Vora wallet.",
+        );
+      } else if (code === "INSUFFICIENT_STOCK") {
+        setError(t.checkout.errGeneric);
       } else {
-        const details = body?.details as Record<string, string[]> | undefined;
-        if (details) {
-          const localized: Record<string, string[]> = { ...details };
-          if (details.customerName) localized.customerName = [t.checkout.errName];
-          if (details.email) localized.email = [t.checkout.errEmail];
-          setFieldErrors(localized);
-        }
-        setFormError(t.checkout.errGeneric);
+        setError(t.checkout.errGeneric);
       }
-      setSubmitting(false);
     } catch {
-      setFormError(t.checkout.errNetwork);
+      setError(t.checkout.errNetwork);
+    } finally {
       setSubmitting(false);
     }
   }
 
-  if (!cart) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-20 sm:px-6 text-center text-muted">
-        {t.checkout.loading}
-      </div>
-    );
-  }
+  const finalTotalCents = promoPreview?.totalCents ?? subtotalCents;
 
-  if (cart.items.length === 0) {
+  if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <div className="glass-card relative isolate overflow-hidden p-12 text-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(34rem_14rem_at_50%_-10%,var(--ambient-1),transparent_70%)]"
-          />
-          <span
-            aria-hidden="true"
-            className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-champagne/25 bg-[var(--hover-fill)] text-champagne"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7">
-              <path d="M3 3h1.6c.5 0 .94.34 1.07.82l.4 1.48M7.5 14.5h10.7c1.1-2.3 2.08-4.68 2.9-7.1A60 60 0 0 0 4.6 5.6M7.5 14.5 6.07 5.3M7.5 14.5l-.7 2.5h12M9 20a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm9.5 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-            </svg>
-          </span>
-          <h1 className="title-luxe mt-5 text-2xl">{t.checkout.nothingTitle}</h1>
-          <p className="mt-2 text-sm text-muted">{t.checkout.nothingText}</p>
-          <Link href="/products" className="btn-primary mt-6 px-8">
-            {t.cart.browse}
-          </Link>
+      <div className="shell py-6 sm:py-8">
+        <div className="skeleton mb-5 h-12 w-full" />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="skeleton h-96 w-full lg:col-span-7" />
+          <div className="skeleton h-72 w-full lg:col-span-5" />
         </div>
       </div>
     );
   }
 
-  const FIELDS = [
-    {
-      name: "customerName",
-      label: t.checkout.fullName,
-      placeholder: t.checkout.namePlaceholder,
-      autoComplete: "name",
-      type: "text",
-    },
-    {
-      name: "email",
-      label: t.checkout.email,
-      placeholder: t.checkout.emailPlaceholder,
-      autoComplete: "email",
-      type: "email",
-    },
-  ] as const;
+  if (lines.length === 0) {
+    return (
+      <div className="shell py-8">
+        <EmptyStateBox
+          icon="🛍️"
+          title={t.checkout.nothingTitle}
+          description={t.checkout.nothingText}
+          actionHref="/products"
+          actionLabel={t.cart.browse}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="eyebrow mb-3">{t.checkout.encrypted}</p>
-      <h1 className="title-luxe text-3xl">
-        {t.checkout.title} <span className="text-gradient-dawn">{t.checkout.titleAccent}</span>
-      </h1>
-      <p className="mt-2 flex items-center gap-2 text-sm text-muted flex-wrap">
-        <span className="badge-green">
-          <span className="h-1.5 w-1.5 rounded-full bg-success" /> {t.checkout.encrypted}
-        </span>
-        {t.checkout.demoNote}
-      </p>
+    <div className="shell py-5 sm:py-7 space-y-5">
+      <BreadcrumbNav
+        items={[
+          { label: t.nav.home, href: "/" },
+          { label: `${t.cart.title} ${t.cart.titleAccent}`, href: "/cart" },
+          { label: `${t.checkout.title} ${t.checkout.titleAccent}` },
+        ]}
+      />
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_24rem]">
-        {/* Delivery form */}
-        <form onSubmit={submit} noValidate className="glass-card p-6 sm:p-8">
-          <HoneypotField value={honeypot} onChange={setHoneypot} />
-          <h2 className="text-lg font-bold">📧 {t.checkout.detailsTitle}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+          {t.checkout.title} <span className="text-primary">{t.checkout.titleAccent}</span>
+        </h1>
+        <span className="badge-green">🔒 {t.checkout.encrypted}</span>
+      </div>
 
-          {formError && (
-            <p role="alert" className="mt-4 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-primary">
-              {formError}
-            </p>
+      {/* 5-Step Checkout Progress Bar (Requirement 9) */}
+      <StepIndicator steps={steps} currentStep={activeStep} />
+
+      <AlertBanner tone="warning">{t.checkout.demoNote}</AlertBanner>
+
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <form onSubmit={onSubmit} noValidate className="space-y-4 lg:col-span-7">
+          <HoneypotField value={hp} onChange={setHp} />
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-xs font-semibold text-primary sm:text-sm"
+            >
+              {error}
+            </div>
           )}
 
-          <div className="mt-5 rounded-xl border border-edge p-4">
-            <label htmlFor="promo-code" className="mb-2 block text-sm font-semibold">{locale === "ar" ? "كود الخصم" : "Promo code"}</label>
-            <div className="flex gap-2"><input id="promo-code" className="input-dark min-w-0 flex-1" maxLength={64} value={promoInput} onChange={(event) => setPromoInput(event.target.value)} /><button type="button" onClick={() => void applyPromo()} className="btn-secondary px-4">{locale === "ar" ? "تطبيق" : "Apply"}</button></div>
-            {promoMessage && <p role="status" className="mt-2 text-sm text-muted">{promoMessage}</p>}
-          </div>
-          <fieldset className="mt-5 rounded-xl border border-edge p-4">
-            <legend className="px-1 text-sm font-semibold">{locale === "ar" ? "طريقة الدفع" : "Payment method"}</legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-edge p-3 text-sm"><input type="radio" name="paymentMethod" checked={paymentMethod === "demo"} onChange={() => setPaymentMethod("demo")} />{locale === "ar" ? "معاينة تجريبية" : "Demo preview"}</label>
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-edge p-3 text-sm"><input type="radio" name="paymentMethod" checked={paymentMethod === "wallet"} onChange={() => setPaymentMethod("wallet")} />{locale === "ar" ? "رصيد المحفظة" : "Wallet balance"}</label>
-            </div>
-          </fieldset>
-          <div className="mt-6 grid gap-5">
-            {FIELDS.map((f) => (
-              <div key={f.name}>
-                <label
-                  htmlFor={f.name}
-                  className="mb-1.5 block text-sm font-medium"
-                >
-                  {f.label}
+          {/* Step 1: Customer Information */}
+          <section className="mp-card space-y-4 p-4 sm:p-5">
+            <h2 className="border-b border-edge pb-2.5 text-sm font-extrabold sm:text-base">
+              {t.mp.checkout.section1Title}
+            </h2>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="checkout-name" className="mb-1 block text-xs font-bold">
+                  {t.checkout.fullName} *
                 </label>
                 <input
-                  id={f.name}
-                  name={f.name}
-                  type={f.type}
-                  autoComplete={f.autoComplete}
-                  placeholder={f.placeholder}
-                  maxLength={256}
-                  value={values[f.name] ?? ""}
-                  onChange={(e) =>
-                    setValues((v) => ({ ...v, [f.name]: e.target.value }))
-                  }
-                  aria-invalid={Boolean(fieldErrors[f.name])}
-                  className={`input-dark ${
-                    fieldErrors[f.name]
-                      ? "!border-primary/60 !shadow-[0_0_0_3px_rgba(239,68,68,0.12)]"
-                      : ""
-                  }`}
+                  id="checkout-name"
+                  required
+                  minLength={2}
+                  maxLength={128}
+                  autoComplete="name"
+                  aria-invalid={Boolean(nameErr)}
+                  value={form.customerName}
+                  onChange={(e) => {
+                    setForm({ ...form, customerName: e.target.value });
+                    if (nameErr) setNameErr("");
+                  }}
+                  placeholder={t.checkout.namePlaceholder}
+                  className="input-dark"
                 />
-                {fieldErrors[f.name] && (
-                  <p role="alert" className="mt-1.5 text-xs text-primary">
-                    {fieldErrors[f.name][0]}
+                {nameErr && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-primary">
+                    {nameErr}
                   </p>
                 )}
-                {f.name === "email" && !fieldErrors.email && (
-                  <p className="mt-1.5 text-xs text-muted">{t.checkout.emailHint}</p>
+              </div>
+
+              <div>
+                <label htmlFor="checkout-email" className="mb-1 block text-xs font-bold">
+                  {t.checkout.email} *
+                </label>
+                <input
+                  id="checkout-email"
+                  type="email"
+                  dir="ltr"
+                  required
+                  maxLength={254}
+                  autoComplete="email"
+                  aria-invalid={Boolean(emailErr)}
+                  value={form.email}
+                  onChange={(e) => {
+                    setForm({ ...form, email: e.target.value });
+                    if (emailErr) setEmailErr("");
+                  }}
+                  placeholder={t.checkout.emailPlaceholder}
+                  className="input-dark"
+                />
+                {emailErr && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-primary">
+                    {emailErr}
+                  </p>
                 )}
               </div>
-            ))}
-          </div>
+            </div>
+            <p className="text-xs text-muted">{t.checkout.emailHint}</p>
+          </section>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="btn-primary mt-8 w-full py-3.5 text-base"
-          >
-            {submitting
-              ? t.checkout.placing
-              : fill(t.checkout.placeOrder, {
-                  total: formatCents(cart.totalCents, locale),
-                })}
-          </button>
+          {/* Step 2: Digital Delivery & Optional Billing Address */}
+          <section className="mp-card space-y-3.5 p-4 sm:p-5">
+            <div>
+              <h2 className="text-sm font-extrabold sm:text-base">
+                {t.mp.checkout.section2Title}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">{t.mp.checkout.section2Desc}</p>
+            </div>
 
-          <p className="mt-4 text-center text-xs text-muted">
-            {t.checkout.footnote}
-          </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="checkout-addr1" className="mb-1 block text-xs font-bold">
+                  {t.mp.checkout.addressLine1}
+                </label>
+                <input
+                  id="checkout-addr1"
+                  maxLength={256}
+                  autoComplete="street-address"
+                  value={form.addressLine1}
+                  onChange={(e) => setForm({ ...form, addressLine1: e.target.value })}
+                  placeholder={t.mp.checkout.addressPlaceholder}
+                  className="input-dark"
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-city" className="mb-1 block text-xs font-bold">
+                  {t.mp.checkout.city}
+                </label>
+                <input
+                  id="checkout-city"
+                  maxLength={128}
+                  autoComplete="address-level2"
+                  value={form.city}
+                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+                  className="input-dark"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="checkout-country" className="mb-1 block text-xs font-bold">
+                    {t.mp.checkout.country}
+                  </label>
+                  <input
+                    id="checkout-country"
+                    maxLength={128}
+                    autoComplete="country-name"
+                    value={form.country}
+                    onChange={(e) => setForm({ ...form, country: e.target.value })}
+                    className="input-dark"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="checkout-zip" className="mb-1 block text-xs font-bold">
+                    {t.mp.checkout.postalCode}
+                  </label>
+                  <input
+                    id="checkout-zip"
+                    dir="ltr"
+                    maxLength={32}
+                    autoComplete="postal-code"
+                    value={form.postalCode}
+                    onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
+                    className="input-dark"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Step 3: Payment Mode & Promo Code */}
+          <section className="mp-card space-y-4 p-4 sm:p-5">
+            <h2 className="border-b border-edge pb-2.5 text-sm font-extrabold sm:text-base">
+              {t.mp.checkout.section3Title}
+            </h2>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition ${
+                  paymentMethod === "demo"
+                    ? "border-primary bg-primary/[0.06]"
+                    : "border-edge bg-raised/40 hover:border-strong"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "demo"}
+                  onChange={() => setPaymentMethod("demo")}
+                  className="mt-0.5 accent-red-600"
+                />
+                <div>
+                  <span className="block font-extrabold text-foreground">
+                    {isAr ? "وضع تجريبي (معاينة مجانية)" : "Demo checkout (unpaid preview)"}
+                  </span>
+                  <span className="mt-0.5 block text-muted">
+                    {t.mp.checkout.demoMethodDesc}
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition ${
+                  paymentMethod === "wallet"
+                    ? "border-primary bg-primary/[0.06]"
+                    : "border-edge bg-raised/40 hover:border-strong"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "wallet"}
+                  onChange={() => setPaymentMethod("wallet")}
+                  className="mt-0.5 accent-red-600"
+                />
+                <div>
+                  <span className="block font-extrabold text-foreground">
+                    {isAr ? "محفظة E-Vora (USD)" : "E-Vora Wallet (USD)"}
+                  </span>
+                  <span className="mt-0.5 block text-muted">
+                    {t.mp.checkout.walletMethodDesc}
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            <div>
+              <label htmlFor="promo" className="mb-1 block text-xs font-bold">
+                {isAr ? "كود الخصم الترويجي" : "Promo code"}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="promo"
+                  dir="ltr"
+                  maxLength={32}
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value)}
+                  placeholder="WELCOME10"
+                  className="input-dark font-mono uppercase"
+                />
+                <button
+                  type="button"
+                  onClick={() => void applyPromo()}
+                  className="btn-secondary shrink-0 px-4 text-xs"
+                >
+                  {isAr ? "تطبيق" : "Apply"}
+                </button>
+              </div>
+              {promoMsg && <p className="mt-1 text-xs text-muted">{promoMsg}</p>}
+            </div>
+          </section>
+
+          {/* Step 4: Final Review & Submit */}
+          <section className="mp-card space-y-3 p-4 sm:p-5">
+            <h2 className="text-sm font-extrabold sm:text-base">
+              {t.mp.checkout.section4Title}
+            </h2>
+            <p className="text-xs text-muted">{t.mp.checkout.reviewNotice}</p>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary min-h-12 w-full py-3 text-sm sm:text-base"
+            >
+              {submitting
+                ? t.checkout.placing
+                : fill(t.checkout.placeOrder, {
+                    total: formatCents(finalTotalCents, locale),
+                  })}
+            </button>
+            <p className="text-center text-[0.72rem] text-muted">{t.checkout.footnote}</p>
+          </section>
         </form>
 
-        {/* Order summary */}
-        <aside className="glass-card h-fit p-6 lg:sticky lg:top-24">
-          <h2 className="text-lg font-bold">{t.checkout.yourOrder}</h2>
-          <ul className="mt-4 space-y-3 text-sm">
-            {cart.items.map((item) => (
-              <li key={item.id} className="flex justify-between gap-3">
-                <span className="text-muted">
-                  {locName(item, locale)}{" "}
-                  <span className="text-foreground font-medium">
-                    ×{item.quantity}
-                  </span>
-                  {item.inputValue && item.inputType === "player-id" && (
-                    <span className="block text-xs text-success">
-                      🎮 {t.cart.sentToPlayer}{" "}
-                      <span dir="ltr" className="font-mono">{item.inputValue}</span>
-                    </span>
+        {/* Right Sticky Order Review Sidebar */}
+        <aside className="mp-card p-5 lg:sticky lg:top-28 lg:col-span-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-edge pb-2.5">
+            <h2 className="text-base font-extrabold">{t.checkout.yourOrder}</h2>
+            <Link href="/cart" className="text-xs font-bold text-primary hover:underline">
+              {isAr ? "تعديل السلة" : "Edit cart"}
+            </Link>
+          </div>
+
+          <ul className="divide-y divide-edge text-xs sm:text-sm">
+            {lines.map((l) => (
+              <li key={l.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">
+                    <span aria-hidden="true" className="me-1.5">{l.product.icon}</span>
+                    {locName(l.product, locale)}{" "}
+                    <span className="text-muted">× {l.quantity}</span>
+                  </p>
+                  {l.inputValue && (
+                    <p className="mt-0.5 font-mono text-[0.7rem] text-muted">
+                      → {l.inputValue}
+                    </p>
                   )}
-                  {item.inputValue && item.inputType === "region" && (
-                    <span className="block text-xs text-success">
-                      🌐 {t.cart.regionTag}{" "}
-                      {REGION_CODES.includes(item.inputValue as RegionCode)
-                        ? t.regions[item.inputValue as RegionCode]
-                        : item.inputValue}
-                    </span>
-                  )}
-                  {item.inputValue && item.inputType === "activation-email" && (
-                    <span className="block text-xs text-success" dir="ltr">✉️ {t.product.activationEmailLabel}: {item.inputValue}</span>
-                  )}
-                </span>
-                <span className="font-medium tabular-nums shrink-0">
-                  {formatCents(item.lineTotalCents, locale)}
+                </div>
+                <span className="shrink-0 font-bold tabular-nums">
+                  {formatCents(l.lineTotalCents, locale)}
                 </span>
               </li>
             ))}
           </ul>
-          <dl className="mt-5 space-y-3 border-t border-edge pt-4 text-sm">
+
+          <dl className="space-y-2 border-t border-edge pt-3 text-xs sm:text-sm">
             <div className="flex justify-between">
               <dt className="text-muted">{t.cart.subtotal}</dt>
-              <dd className="tabular-nums">{formatCents(cart.subtotalCents, locale)}</dd>
+              <dd className="font-semibold tabular-nums">{formatCents(subtotalCents, locale)}</dd>
             </div>
+            {promoPreview && promoPreview.discountCents > 0 && (
+              <div className="flex justify-between text-success">
+                <dt>{isAr ? "الخصم" : "Promo discount"}</dt>
+                <dd className="font-bold tabular-nums">
+                  -{formatCents(promoPreview.discountCents, locale)}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-muted">{t.cart.delivery}</dt>
-              <dd className="text-success font-medium">{t.cart.instantFree}</dd>
+              <dd className="font-semibold text-success">{t.cart.instantFree}</dd>
             </div>
-            {promoDiscountCents > 0 && <div className="flex justify-between text-success"><dt>{locale === "ar" ? "خصم الكود" : "Promo discount"}</dt><dd className="tabular-nums">−{formatCents(promoDiscountCents, locale)}</dd></div>}
-            <div className="flex justify-between border-t border-edge pt-3 text-base font-bold">
+            <div className="flex justify-between border-t border-edge pt-2.5 text-base font-black">
               <dt>{t.cart.total}</dt>
-              <dd className="tabular-nums">{formatCents(Math.max(0, cart.totalCents - promoDiscountCents), locale)}</dd>
+              <dd className="tabular-nums text-primary">
+                {formatCents(finalTotalCents, locale)}
+              </dd>
             </div>
           </dl>
         </aside>

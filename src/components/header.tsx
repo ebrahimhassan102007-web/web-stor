@@ -2,138 +2,135 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useCart } from "./cart-provider";
-import { useI18n } from "./locale-provider";
-import { LanguageToggle, ThemeToggle } from "./preference-toggles";
-import { Omnibox } from "./omnibox";
 import { fill, type Theme } from "@/lib/i18n/dictionary";
+import { staticPages } from "@/lib/i18n/static-pages";
+import { formatCents } from "@/lib/money";
 import {
-  formatDemoUsd,
   WALLET_LOGIN_PATH,
   WALLET_PATH,
+  formatDemoUsd,
 } from "@/lib/wallet";
+import { useCart } from "./cart-provider";
+import { useI18n } from "./locale-provider";
+import { Omnibox } from "./omnibox";
+import { LanguageToggle, ThemeToggle } from "./preference-toggles";
 
-/**
- * Header + navigation drawer.
- *
- * P0-1 fix: the drawer/overlay are rendered through a portal to
- * `document.body`. They must NOT live inside the sticky <header>: its
- * `backdrop-blur-xl` (backdrop-filter) creates a containing block for
- * `position: fixed` descendants, which collapsed the full-viewport drawer
- * into the 68px header strip (menu "open" in state, invisible on screen).
- */
-export function Header({ initialTheme }: { initialTheme: Theme }) {
-  const pathname = usePathname();
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+type SessionIdentity = {
+  authenticated: boolean;
+  displayName: string | null;
+  walletUsdCents: number | null;
+};
+
+export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {}) {
   const { count } = useCart();
   const { locale, t } = useI18n();
-  const [open, setOpen] = useState(false);
-  // True only on the client (portal target exists). SSR snapshot = false.
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-  const [signedIn, setSignedIn] = useState(false);
-  // Compact/glassier header once the page is scrolled (CSS-only transition).
+  const infoLinks = staticPages[locale].footerLinks;
+  const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [identity, setIdentity] = useState<SessionIdentity>({
+    authenticated: false,
+    displayName: null,
+    walletUsdCents: null,
+  });
   const toggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
-  const wasOpenRef = useRef(false);
-  const isArabic = locale === "ar";
+  const drawerTitleId = useId();
+  const prevCountRef = useRef(count);
+  const [countPop, setCountPop] = useState(false);
 
-  // Wallet chip target depends on auth state (same source as wallet page).
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/auth/session", { headers: { accept: "application/json" } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => {
-        if (!cancelled) setSignedIn(Boolean(body?.data?.authenticated));
-      })
-      .catch(() => {
-        if (!cancelled) setSignedIn(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pathname]);
-
-  const close = useCallback(() => setOpen(false), []);
-
-  // Passive, rAF-throttled scroll flag; no layout reads while scrolling.
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      setScrolled(window.scrollY > 12);
-    };
-    const onScroll = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(read);
-    };
-    read();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
+  const closeMenu = useCallback((returnFocus = false) => {
+    setMenuOpen(false);
+    if (returnFocus) {
+      queueMicrotask(() => toggleRef.current?.focus());
+    }
   }, []);
 
-  // Close on route change (render-phase reset pattern).
-  const [lastPathname, setLastPathname] = useState(pathname);
-  if (pathname !== lastPathname) {
-    setLastPathname(pathname);
-    setOpen(false);
-  }
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Honest session + wallet probe (P0-2: Add funds / إضافة رصيد).
+  useEffect(() => {
+    const ctrl = new AbortController();
+    Promise.all([
+      fetch("/api/auth/session", { credentials: "same-origin", signal: ctrl.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch("/api/wallet", { credentials: "same-origin", signal: ctrl.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ]).then(([sessionBody, walletBody]) => {
+      const authenticated = Boolean(sessionBody?.ok && sessionBody.data?.authenticated);
+      const u = sessionBody?.data?.user as
+        | { displayName?: string | null; email?: string | null }
+        | null
+        | undefined;
+      const rawName = u?.displayName?.trim() || u?.email?.split("@")[0] || null;
+      const cents =
+        typeof walletBody?.data?.balanceCents === "number"
+          ? walletBody.data.balanceCents
+          : typeof walletBody?.data?.usdCents === "number"
+            ? walletBody.data.usdCents
+            : null;
+      setIdentity({
+        authenticated,
+        displayName: rawName,
+        walletUsdCents: cents,
+      });
+    });
+    return () => ctrl.abort();
+  }, [pathname]);
 
   useEffect(() => {
-    if (!open) {
-      // Restore focus to the toggle after having been open.
-      if (wasOpenRef.current) {
-        wasOpenRef.current = false;
-        toggleRef.current?.focus();
-      }
-      return;
+    if (count !== prevCountRef.current) {
+      prevCountRef.current = count;
+      const on = window.setTimeout(() => setCountPop(true), 0);
+      const off = window.setTimeout(() => setCountPop(false), 380);
+      return () => {
+        window.clearTimeout(on);
+        window.clearTimeout(off);
+      };
     }
-    wasOpenRef.current = true;
+  }, [count]);
 
-    // Lock page scroll while the drawer is open (restored on close/unmount).
+  // Body scroll lock, inert background, Escape + focus trap while drawer is open (P0-1).
+  useEffect(() => {
+    if (!menuOpen) return;
     const root = document.documentElement;
-    const previousOverflow = root.style.overflow;
+    const prevOverflow = root.style.overflow;
     root.style.overflow = "hidden";
 
-    // Make the rest of the page inert while the modal drawer is open.
-    const inertTargets = [
-      document.querySelector("main"),
-      document.querySelector("footer"),
-    ].filter((el): el is HTMLElement => el instanceof HTMLElement);
-    for (const el of inertTargets) {
-      el.setAttribute("inert", "");
-      el.setAttribute("aria-hidden", "true");
-    }
+    const drawerEl = drawerRef.current;
+    const siblings = Array.from(document.body.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== drawerEl?.parentElement,
+    );
+    for (const el of siblings) el.setAttribute("inert", "");
 
-    // Move focus into the drawer (first link).
-    const drawer = drawerRef.current;
-    const firstLink = drawer?.querySelector<HTMLElement>("nav a");
-    (firstLink ?? drawer)?.focus();
+    const focusables = drawerEl
+      ? Array.from(drawerEl.querySelectorAll<HTMLElement>(FOCUSABLE))
+      : [];
+    focusables[0]?.focus();
 
-    function onKeyDown(event: KeyboardEvent) {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        closeMenu(true);
         return;
       }
-      if (event.key !== "Tab" || !drawerRef.current) return;
-      // Focus trap: keep Tab cycling inside the drawer.
-      const focusables = Array.from(
-        drawerRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
+      if (event.key !== "Tab" || !drawerEl) return;
+      const items = Array.from(drawerEl.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -141,293 +138,427 @@ export function Header({ initialTheme }: { initialTheme: Theme }) {
         event.preventDefault();
         first.focus();
       }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      root.style.overflow = previousOverflow;
-      for (const el of inertTargets) {
-        el.removeAttribute("inert");
-        el.removeAttribute("aria-hidden");
-      }
     };
-  }, [open]);
 
-  const navItems = [
-    { href: "/", label: t.nav.home, icon: "⌂" },
-    { href: "/products", label: t.nav.products, icon: "▦" },
-    { href: "/offers", label: isArabic ? "العروض" : "Offers", icon: "🏷️" },
-    { href: "/products?category=game-topups", label: isArabic ? "شحن الألعاب" : "Game top-ups", icon: "⚡" },
-    { href: "/products?category=gift-cards", label: isArabic ? "بطاقات الهدايا" : "Gift cards", icon: "▤" },
-    { href: "/products?category=subscriptions", label: isArabic ? "الاشتراكات" : "Subscriptions", icon: "✦" },
-    { href: "/products?category=software-keys", label: isArabic ? "مفاتيح البرامج والألعاب" : "Software & game keys", icon: "⌘" },
-    { href: "/cart", label: t.nav.cart, icon: "🛒" },
-    { href: "/account", label: isArabic ? "لوحة التحكم" : "Dashboard", icon: "◉" },
-    { href: "/account/wallet", label: isArabic ? "المحفظة والإيداع" : "Wallet & deposits", icon: "▣", addFunds: true },
-    { href: "/account/orders", label: isArabic ? "طلباتي" : "My orders", icon: "▤" },
-    { href: "/faq", label: isArabic ? "الأسئلة الشائعة" : "Help center", icon: "?" },
-    { href: "/support-bot", label: isArabic ? "بوت الدعم" : "Support bot", icon: "🤖" },
-    { href: "/contact", label: isArabic ? "تواصل معنا" : "Contact us", icon: "✉" },
-    { href: "/about", label: isArabic ? "عن E‑Vora" : "About E‑Vora", icon: "ⓘ" },
-  ] as const;
+    const mql = window.matchMedia("(min-width: 1280px)");
+    const onBp = (e: MediaQueryListEvent) => {
+      if (e.matches) closeMenu(false);
+    };
 
-  // Tier 2 — the ecosystem sub-rail. Same destinations as the drawer, but one
-  // thumb-reachable hop from any page. Hidden below `sm`: on a 320px phone a
-  // second row would crowd the sticky header, and e2e/header.spec.ts guards
-  // zero horizontal overflow there, so phones use the drawer instead.
+    document.addEventListener("keydown", onKeyDown);
+    mql.addEventListener("change", onBp);
+    return () => {
+      root.style.overflow = prevOverflow;
+      for (const el of siblings) el.removeAttribute("inert");
+      document.removeEventListener("keydown", onKeyDown);
+      mql.removeEventListener("change", onBp);
+    };
+  }, [menuOpen, closeMenu]);
+
+  // P0-2 copy localized for EN/AR ("Add funds" / "إضافة رصيد").
+  const addFundsLabel = locale === "ar" ? "إضافة رصيد" : "Add funds";
+  const demoBadgeLabel = locale === "ar" ? "معاينة" : "Preview";
+  const addFundsHref = identity.authenticated ? WALLET_PATH : WALLET_LOGIN_PATH;
+  const formattedBalance =
+    identity.walletUsdCents !== null && identity.walletUsdCents > 0
+      ? formatCents(identity.walletUsdCents, locale)
+      : formatDemoUsd();
+  const helloLine =
+    identity.authenticated && identity.displayName
+      ? fill(t.mp.header.helloUser, { name: identity.displayName })
+      : t.mp.header.helloSignIn;
+
+  // Main Marketplace Navigation Bar (Requirement 3).
   const rail = [
-    { href: "/products?category=game-topups", label: t.rail.topups, icon: "⚡" },
-    { href: "/products?category=software-keys", label: t.rail.ai, icon: "⌘" },
-    { href: "/products?category=gift-cards", label: t.rail.gift, icon: "🎁" },
-    { href: "/products?category=subscriptions", label: t.rail.subs, icon: "✦" },
-    { href: "/offers", label: t.rail.deals, icon: "🏷️" },
-    { href: "/support-bot", label: t.rail.support, icon: "🤖" },
-    { href: "/seller", label: t.rail.seller, icon: "◈" },
+    { href: "/products", label: t.mp.nav.all, match: (p: string) => p === "/products" },
+    { href: "/offers", label: t.mp.nav.deals, match: (p: string) => p.startsWith("/offers"), hot: true },
+    { href: "/products?category=subscriptions", label: t.mp.nav.aiSubs, match: () => false },
+    { href: "/products?category=game-topups", label: t.mp.nav.gamesTopups, match: () => false },
+    { href: "/products?category=gift-cards", label: t.mp.nav.digitalProducts, match: () => false },
+    { href: "/products?category=software-keys", label: t.mp.nav.services, match: () => false },
+    { href: "/products?sort=newest", label: t.mp.nav.newArrivals, match: () => false },
+    { href: "/products?sort=popular", label: t.mp.nav.bestSellers, match: () => false },
+    { href: "/seller", label: t.mp.nav.sellOnEvora, match: (p: string) => p.startsWith("/seller"), accent: true },
+    { href: "/support-bot", label: t.mp.nav.support, match: (p: string) => p.startsWith("/support-bot") },
   ] as const;
 
-  const closeLabel = isArabic ? "إغلاق القائمة" : "Close menu";
-  const menuTitle = isArabic ? "تصفح E‑Vora" : "Explore E‑Vora";
-  const addFundsLabel = isArabic ? "إضافة رصيد" : "Add funds";
-  const walletBalanceLabel = isArabic
-    ? `رصيد المحفظة التجريبي ${formatDemoUsd()}`
-    : `Demo wallet balance ${formatDemoUsd()}`;
-  const addFundsHref = signedIn ? WALLET_PATH : WALLET_LOGIN_PATH;
+  // Exact 15 drawer destinations (+ 1 drawer-add-funds link = 16 anchors in e2e/header.spec.ts).
+  const navItems = [
+    { href: "/", label: t.nav.home, group: "shop" },
+    { href: "/products", label: t.mp.nav.all, group: "shop" },
+    { href: "/offers", label: t.mp.nav.deals, group: "shop" },
+    { href: "/products?category=subscriptions", label: t.mp.nav.aiSubs, group: "shop" },
+    { href: "/products?category=game-topups", label: t.mp.nav.gamesTopups, group: "shop" },
+    { href: "/products?category=gift-cards", label: t.mp.nav.digitalProducts, group: "shop" },
+    { href: "/support-bot", label: t.mp.nav.support, group: "support" },
+    { href: "/about", label: infoLinks.about, group: "support" },
+    { href: "/faq", label: infoLinks.faq, group: "support" },
+    { href: "/contact", label: infoLinks.contact, group: "support" },
+    { href: "/account", label: t.nav.account, group: "account" },
+    { href: "/seller", label: t.mp.nav.sellOnEvora, group: "account" },
+    { href: "/policies/privacy", label: infoLinks.privacy, group: "legal" },
+    { href: "/policies/terms", label: infoLinks.terms, group: "legal" },
+    { href: "/policies/delivery-refunds", label: infoLinks.deliveryRefunds, group: "legal" },
+  ] as const;
 
-  const drawer = open ? (
-    <>
-      <button
-        type="button"
-        aria-label={closeLabel}
-        tabIndex={-1}
-        data-testid="menu-overlay"
-        onClick={close}
-        className="fixed inset-0 z-[60] cursor-default bg-black/60 backdrop-blur-[2px]"
-      />
-      <aside
-        ref={drawerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={menuTitle}
-        data-testid="nav-drawer"
-        dir={isArabic ? "rtl" : "ltr"}
-        className="drawer-panel fixed inset-y-0 end-0 z-[70] flex w-[min(88vw,24rem)] flex-col border-s border-edge shadow-[0_0_80px_-20px_rgba(0,0,0,0.9)]"
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-edge px-5 py-5" data-drawer-head>
-          <div>
-            <p className="text-lg font-bold">{menuTitle}</p>
-            <p className="mt-1 text-xs text-muted">{isArabic ? "كل اللي تحتاجه، من غير زحمة." : "Everything you need, without the clutter."}</p>
-          </div>
-          <button type="button" aria-label={closeLabel} onClick={close} className="btn-icon h-11 w-11 shrink-0 text-muted">
-            <span aria-hidden="true">✕</span>
-          </button>
-        </div>
+  const drawerGroupTitles = {
+    shop: t.footer.shop,
+    account: t.nav.account,
+    support: infoLinks.heading,
+    legal: locale === "ar" ? "السياسات القانونية" : "Legal & policies",
+  } as const;
 
-        {/* Appearance + language live here on phones (the header keeps them
-            from `sm` up so the 320px row never overflows). */}
-        <div className="flex items-center justify-between gap-3 border-b border-edge px-4 py-2.5 sm:hidden">
-          <LanguageToggle />
-          <ThemeToggle initialTheme={initialTheme} />
-        </div>
-
-        <nav aria-label={menuTitle} className="flex-1 space-y-1 overflow-y-auto p-3">
-          {navItems.map((item) => {
-            const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(item.href.split("?")[0] + "/");
-            return (
-              <div key={item.href} className="flex items-center gap-1">
-                <Link
-                  href={item.href}
-                  onClick={close}
-                  aria-current={active ? "page" : undefined}
-                  className={`group flex min-h-12 flex-1 items-center gap-3 rounded-xl border px-3.5 py-3 text-sm font-medium transition-all duration-200 ${
-                    active
-                      ? "border-champagne/35 bg-champagne/[0.08] text-foreground"
-                      : "border-transparent text-foreground hover:border-edge hover:bg-hover"
-                  }`}
-                >
-                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-edge bg-card text-base transition-transform duration-200 group-hover:scale-105">{item.icon}</span>
-                  <span>{item.label}</span>
-                  <span aria-hidden="true" className="ms-auto text-muted">{isArabic ? "‹" : "›"}</span>
-                </Link>
-                {"addFunds" in item && item.addFunds ? (
-                  <Link
-                    href={addFundsHref}
-                    onClick={close}
-                    aria-label={addFundsLabel}
-                    data-testid="drawer-add-funds"
-                    className="btn-icon h-11 w-11 shrink-0 text-lg font-bold text-primary hover:text-primary"
-                  >
-                    <span aria-hidden="true">+</span>
-                  </Link>
-                ) : null}
+  const drawer = (
+    <div className="fixed inset-0 z-[90]" data-testid="nav-drawer-root">
+        <div
+          aria-hidden="true"
+          data-testid="menu-overlay"
+          onClick={() => closeMenu(true)}
+          className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+        />
+        <aside
+          ref={drawerRef}
+          id="mobile-nav"
+          data-testid="nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={drawerTitleId}
+          className="drawer-panel fixed inset-y-0 end-0 flex h-dvh w-[min(22rem,92vw)] max-w-full flex-col border-s border-edge bg-card text-foreground shadow-2xl"
+        >
+          <div className="mp-header-top flex items-center justify-between gap-2 px-4 py-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-black text-white"
+              >
+                {identity.displayName ? identity.displayName[0]?.toUpperCase() : "👤"}
+              </span>
+              <div className="min-w-0">
+                <span id={drawerTitleId} className="block truncate text-sm font-extrabold text-white">
+                  {helloLine}
+                </span>
+                <span className="block truncate text-[0.68rem] text-slate-300">
+                  {t.mp.home.heroBadge}
+                </span>
               </div>
-            );
-          })}
-        </nav>
-      </aside>
-    </>
-  ) : null;
+            </div>
+            <button
+              type="button"
+              onClick={() => closeMenu(true)}
+              aria-label={t.nav.menuToggle}
+              className="tap rounded-md border border-white/20 bg-white/10 px-2.5 text-sm font-bold text-white hover:bg-white/20"
+            >
+              ✕
+            </button>
+          </div>
+
+          <nav aria-label={t.nav.menuToggle} className="flex-1 overflow-y-auto overscroll-contain p-3.5">
+            <div className="mb-3.5 rounded-lg border border-edge bg-raised p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">{t.walletHub.heroLabel}</span>
+                <span className="badge-champagne">{demoBadgeLabel}</span>
+              </div>
+              <p className="mt-1 text-lg font-extrabold tabular-nums">{formattedBalance}</p>
+              <p className="mt-0.5 text-[0.7rem] text-muted">{t.walletHub.heroNote}</p>
+              <Link
+                href={addFundsHref}
+                data-testid="drawer-add-funds"
+                onClick={() => closeMenu(false)}
+                className="btn-primary mt-2.5 w-full min-h-11 py-2 text-xs"
+              >
+                <span aria-hidden="true">+</span>
+                <span>{addFundsLabel}</span>
+              </Link>
+            </div>
+
+            {(["shop", "account", "support", "legal"] as const).map((group) => (
+              <div key={group} className="mb-3 last:mb-0">
+                <p className="px-2 pb-1 text-[0.68rem] font-extrabold uppercase tracking-wider text-muted">
+                  {drawerGroupTitles[group]}
+                </p>
+                <ul className="space-y-0.5">
+                  {navItems
+                    .filter((item) => item.group === group)
+                    .map((item) => {
+                      const active =
+                        item.href === "/"
+                          ? pathname === "/"
+                          : !item.href.includes("?") && pathname.startsWith(item.href);
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => closeMenu(false)}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-10 items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition ${
+                              active
+                                ? "bg-primary/12 font-bold text-primary"
+                                : "text-foreground/90 hover:bg-hover"
+                            }`}
+                          >
+                            <span className="truncate">{item.label}</span>
+                            <span aria-hidden="true" className="text-xs text-muted">›</span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            ))}
+          </nav>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge bg-raised/60 px-3.5 py-2.5">
+            <LanguageToggle />
+            <ThemeToggle initialTheme={initialTheme} />
+          </div>
+        </aside>
+      </div>
+  );
 
   return (
     <>
       <header
         data-scrolled={scrolled ? "true" : "false"}
-        className="site-header sticky top-0 z-50 border-b border-edge/80 bg-canvas/60 backdrop-blur-2xl supports-[backdrop-filter]:bg-canvas/45"
+        className="site-header sticky top-0 z-40"
       >
-        {/* ------------------------------------------------------------ */}
-        {/* Tier 1 — primary command bar                                 */}
-        {/* ------------------------------------------------------------ */}
-        <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
-          <Link href="/" aria-label="E-Vora" className="group flex shrink-0 items-center gap-2.5">
-            <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary-dim text-lg font-black text-white shadow-[0_10px_24px_-14px_rgba(239,68,68,0.9)] transition-transform duration-300 group-hover:scale-[1.04]">
-              <span aria-hidden="true" className="absolute inset-0 rounded-xl ring-1 ring-inset ring-white/20" />
-              E
-            </span>
-            <span className="hidden text-lg font-extrabold tracking-tight min-[420px]:inline">
-              E<span className="text-primary">-Vora</span>
-            </span>
-          </Link>
-
-          {/* Instant omnibox: icon on phones, full field from md up. */}
-          <div className="ms-1 hidden min-w-0 flex-1 md:block">
-            <Omnibox variant="full" />
-          </div>
-          <div className="ms-auto md:hidden">
-            <Omnibox variant="compact" />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 md:ms-2">
-            {/* Appearance + language: from sm up (phones get them in the drawer). */}
-            <div className="hidden items-center gap-1 sm:flex">
-              <LanguageToggle />
-              <ThemeToggle initialTheme={initialTheme} />
-            </div>
-
-            <Link
-              href="/account"
-              aria-label={isArabic ? "مركز حسابك" : "Your account"}
-              data-testid="header-account"
-              className="tap hidden rounded-xl text-muted transition-colors hover:text-foreground sm:inline-flex"
-            >
-              <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6.75a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0" />
-              </svg>
-            </Link>
-
-            {/* Wallet balance chip + add-funds "+" (P0-2). Amount is the same
-                honest demo zero shown on the wallet page; signed-out visitors
-                see only the "+" and are routed through login. */}
-            <div className="flex items-center gap-1 sm:gap-1.5" data-testid="wallet-chip">
-              {signedIn ? (
-                <Link
-                  href={WALLET_PATH}
-                  aria-label={walletBalanceLabel}
-                  className="btn-icon h-11 gap-1.5 px-2.5"
-                >
-                  <svg aria-hidden="true" className="h-[1.15rem] w-[1.15rem] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 1 3 7.5m18 4.5v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5V9" />
-                  </svg>
-                  <span className="hidden text-sm font-bold tabular-nums sm:inline">
-                    {formatDemoUsd()}
-                  </span>
-                </Link>
-              ) : null}
+        {/* Tier 1 — Primary Marketplace Command Header */}
+        <div className="mp-header-top">
+          <div className="shell flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2.5">
               <Link
-                href={addFundsHref}
-                aria-label={addFundsLabel}
-                data-testid="header-add-funds"
-                className="btn-icon h-11 w-11 text-xl font-bold text-primary hover:text-primary"
+                href="/"
+                className="group flex shrink-0 items-center gap-2 rounded-md py-1 pe-1 transition hover:opacity-95"
               >
-                <span aria-hidden="true">+</span>
+                <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-primary to-primary-dim text-sm font-black text-white shadow-sm sm:h-9 sm:w-9 sm:text-base">
+                  E
+                </span>
+                <span className="leading-tight">
+                  <span className="block text-sm font-black tracking-tight text-white sm:text-base">
+                    E-Vora
+                  </span>
+                  <span className="hidden text-[0.62rem] font-semibold uppercase text-amber-300 sm:block">
+                    Marketplace
+                  </span>
+                </span>
+              </Link>
+
+              <Link
+                href="/policies/delivery-refunds"
+                className="hidden items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs text-slate-200 transition hover:border-white/25 xl:flex"
+              >
+                <span aria-hidden="true" className="text-sm text-amber-400">⚡</span>
+                <span className="leading-tight">
+                  <span className="block text-[0.65rem] text-slate-300">
+                    {t.mp.header.deliverLabel}
+                  </span>
+                  <span className="block font-bold text-white">{t.mp.header.deliverValue}</span>
+                </span>
               </Link>
             </div>
 
-            <Link
-              href="/cart"
-              aria-label={fill(t.nav.cartAria, { count })}
-              data-testid="header-cart"
-              className="btn-icon relative h-10 w-10"
-            >
-              <svg aria-hidden="true" className="h-[1.2rem] w-[1.2rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h1.6c.5 0 .94.34 1.07.82l.4 1.48M7.5 14.5h10.7c1.1-2.3 2.08-4.68 2.9-7.1A60 60 0 0 0 4.6 5.6M7.5 14.5 6.07 5.3M7.5 14.5l-.7 2.5h12M9 20a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm9.5 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-              </svg>
-              {count > 0 && (
-                <span
-                  key={count}
-                  data-cart-count={count}
-                  className={`absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white badge-pop`}
-                >
-                  {count > 99 ? "99+" : count}
-                </span>
-              )}
-            </Link>
+            {/* Prominent Center Search Bar (Desktop >= lg) */}
+            <div className="hidden min-w-0 flex-1 px-1 lg:block">
+              <Omnibox enableGlobalShortcut />
+            </div>
 
-            <button
-              ref={toggleRef}
-              type="button"
-              aria-label={t.nav.menuToggle}
-              aria-expanded={open}
-              aria-haspopup="dialog"
-              data-testid="menu-toggle"
-              onClick={() => setOpen((value) => !value)}
-              className="btn-icon h-11 w-11"
-            >
-              <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                {open
-                  ? <path strokeLinecap="round" strokeLinejoin="round" d="m6 6 12 12M18 6 6 18" />
-                  : <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />}
-              </svg>
-            </button>
+            {/* Right Commerce Shortcuts Cluster */}
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+              <div className="hidden items-center gap-1.5 2xl:flex">
+                <LanguageToggle />
+                <ThemeToggle initialTheme={initialTheme} />
+              </div>
+
+              {/* Account / Hello User */}
+              <Link
+                href="/account"
+                data-testid="header-account"
+                aria-label={t.nav.account}
+                className="tap rounded-md border border-transparent px-1.5 text-white transition hover:border-white/25 hover:bg-white/5 lg:px-2.5 lg:py-1"
+              >
+                <span className="hidden text-start leading-tight lg:block">
+                  <span className="block max-w-[8.5rem] truncate text-[0.68rem] text-slate-300">
+                    {helloLine}
+                  </span>
+                  <span className="block text-xs font-extrabold text-white">
+                    {t.mp.header.accountAndLists}
+                  </span>
+                </span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  className="h-5 w-5 lg:hidden"
+                >
+                  <circle cx="10" cy="6.75" r="3.1" />
+                  <path d="M4.2 16.5c1.1-2.8 3.2-4.1 5.8-4.1s4.7 1.3 5.8 4.1" strokeLinecap="round" />
+                </svg>
+              </Link>
+
+              {/* Orders Shortcut */}
+              <Link
+                href="/account/orders"
+                className="hidden rounded-md border border-transparent px-2 py-1 text-start leading-tight text-white transition hover:border-white/25 hover:bg-white/5 xl:block"
+              >
+                <span className="block text-[0.68rem] text-slate-300">
+                  {t.mp.header.returnsLabel}
+                </span>
+                <span className="block text-xs font-extrabold text-white">
+                  {t.mp.header.ordersBold}
+                </span>
+              </Link>
+
+              {/* Honest Preview Wallet Chip */}
+              <Link
+                href={addFundsHref}
+                data-testid="wallet-chip"
+                title={t.walletHub.heroNote}
+                aria-label={`${t.walletHub.heroLabel}: ${formattedBalance} (${demoBadgeLabel})`}
+                className="hidden min-h-10 items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-white transition hover:border-amber-400/50 hover:bg-white/10 md:inline-flex"
+              >
+                <span className="leading-tight">
+                  <span className="flex items-center gap-1 text-[0.62rem] text-slate-300">
+                    <span>{t.mp.header.walletLabel}</span>
+                    <span className="rounded bg-amber-400/20 px-1 text-[0.58rem] font-bold text-amber-300">
+                      {demoBadgeLabel}
+                    </span>
+                  </span>
+                  <span className="block font-extrabold tabular-nums text-white">
+                    {formattedBalance}
+                  </span>
+                </span>
+              </Link>
+
+              {/* Primary Add Funds CTA (>= 44x44 at every viewport including 320px) */}
+              <Link
+                href={addFundsHref}
+                data-testid="header-add-funds"
+                aria-label={addFundsLabel}
+                title={t.walletHub.heroNote}
+                className="btn-primary tap shrink-0 px-2.5 py-2 text-xs sm:px-3"
+              >
+                <span aria-hidden="true" className="text-sm font-black leading-none">+</span>
+                <span className="hidden whitespace-nowrap sm:inline">{addFundsLabel}</span>
+              </Link>
+
+              {/* Cart with Live Item Count */}
+              <Link
+                href="/cart"
+                data-testid="header-cart"
+                aria-label={fill(t.nav.cartAria, { count })}
+                className="tap relative gap-1.5 rounded-md border border-transparent px-1.5 text-white transition hover:border-white/25 hover:bg-white/5 sm:px-2.5"
+              >
+                <span className="relative inline-flex items-center">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 22 22"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    className="h-5 w-5 sm:h-6 sm:w-6"
+                  >
+                    <path
+                      d="M3 4h2.2l2.1 9.3a1.5 1.5 0 0 0 1.46 1.17h7.7a1.5 1.5 0 0 0 1.45-1.12L19.6 7H6.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="9.2" cy="18.2" r="1.25" fill="currentColor" />
+                    <circle cx="16.2" cy="18.2" r="1.25" fill="currentColor" />
+                  </svg>
+                  <span
+                    className={`-top-1.5 -end-1.5 absolute flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1 text-[0.65rem] font-black text-slate-950 tabular-nums ${
+                      countPop ? "badge-pop" : ""
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </span>
+                <span className="hidden text-xs font-extrabold text-white xl:inline">
+                  {t.mp.header.cartLabel}
+                </span>
+              </Link>
+
+              {/* All / Mobile Menu Button */}
+              <button
+                ref={toggleRef}
+                type="button"
+                data-testid="menu-toggle"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label={t.nav.menuToggle}
+                aria-expanded={menuOpen}
+                aria-controls="mobile-nav"
+                className="tap rounded-md border border-white/15 bg-white/5 px-2 text-white transition hover:border-white/30 hover:bg-white/10 2xl:hidden"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  className="h-5 w-5"
+                >
+                  {menuOpen ? (
+                    <path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" />
+                  ) : (
+                    <path d="M3.25 5.5h13.5M3.25 10h13.5M3.25 14.5h13.5" strokeLinecap="round" />
+                  )}
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile & Tablet Dedicated Independent Search Row (< lg) */}
+          <div className="shell pb-2.5 lg:hidden">
+            <Omnibox />
           </div>
         </div>
 
-        {/* ------------------------------------------------------------ */}
-        {/* Tier 2 — category & ecosystem sub-rail (sm and up)           */}
-        {/* ------------------------------------------------------------ */}
-        <div className="hidden border-t border-edge/60 sm:block">
-          <div className="mx-auto max-w-7xl px-3 sm:px-6">
-            <nav aria-label={t.rail.label} className="rail-scroll py-1.5">
-              <Link
-                href="/products"
-                aria-current={pathname === "/products" ? "page" : undefined}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors duration-200 ${
-                  pathname === "/products"
-                    ? "bg-champagne/10 text-champagne"
-                    : "text-muted hover:bg-hover hover:text-foreground"
-                }`}
+        {/* Tier 2 — category & marketplace quick navigation bar */}
+        <div className="mp-header-sub hidden border-t border-edge/60 sm:block">
+          <div className="shell flex h-10 items-center justify-between gap-2">
+            <nav aria-label={t.rail.label} className="rail-scroll min-w-0 flex-1 py-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 font-extrabold text-white transition hover:bg-white/10"
               >
-                <span aria-hidden="true">▦</span>
-                {isArabic ? "كل المنتجات" : "All products"}
-              </Link>
-              <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-edge" />
-              {rail.map((item) => {
-                const active = item.href === "/offers"
-                  ? pathname === "/offers"
-                  : item.href.startsWith("/seller")
-                    ? pathname.startsWith("/seller")
-                    : item.href.startsWith("/support-bot")
-                      ? pathname.startsWith("/support-bot")
-                      : false;
+                <span aria-hidden="true">☰</span>
+                <span>{t.mp.nav.all}</span>
+              </button>
+
+              {rail.slice(1).map((item) => {
+                const active = item.match(pathname);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors duration-200 ${
-                      active
-                        ? "bg-champagne/10 text-champagne"
-                        : "text-muted hover:bg-hover hover:text-foreground"
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 font-semibold whitespace-nowrap transition ${
+                      "accent" in item && item.accent
+                        ? "border border-amber-400/40 bg-amber-400/15 font-bold text-amber-200 hover:bg-amber-400/25"
+                        : "hot" in item && item.hot
+                          ? "font-bold text-amber-300 hover:bg-white/10"
+                          : active
+                            ? "bg-white/15 text-white"
+                            : "text-slate-200 hover:bg-white/10 hover:text-white"
                     }`}
                   >
-                    <span aria-hidden="true">{item.icon}</span>
-                    {item.label}
+                    {"hot" in item && item.hot && <span aria-hidden="true">🔥</span>}
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
+
+            <div className="hidden shrink-0 items-center gap-1.5 lg:flex 2xl:hidden">
+              <LanguageToggle />
+              <ThemeToggle initialTheme={initialTheme} />
+            </div>
           </div>
         </div>
       </header>
-      {mounted && drawer ? createPortal(drawer, document.body) : null}
+      {menuOpen && typeof document !== "undefined" ? createPortal(drawer, document.body) : null}
     </>
   );
 }

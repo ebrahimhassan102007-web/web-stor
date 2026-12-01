@@ -1,23 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useI18n } from "./locale-provider";
 import { THEME_COOKIE, type Theme } from "@/lib/i18n/dictionary";
+
+const THEME_SYNC_EVENT = "evora:theme-change";
+
+function subscribeTheme(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(THEME_SYNC_EVENT, onStoreChange);
+  return () => window.removeEventListener(THEME_SYNC_EVENT, onStoreChange);
+}
 
 /** AR / EN segmented language switch (persisted in a cookie). */
 export function LanguageToggle() {
   const { locale, setLocale, switching, t } = useI18n();
 
   const btn = (active: boolean) =>
-    `rounded-md px-1.5 py-1 text-xs font-bold transition-colors sm:px-2.5 ${
+    `rounded-md px-2 py-1 text-xs font-bold transition-colors ${
       active
-        ? "bg-[var(--hover-fill)] text-champagne shadow-[inset_0_1px_0_var(--glass-highlight)]"
+        ? "bg-primary text-white shadow-xs"
         : "text-muted hover:text-foreground"
     }`;
 
   return (
     <div
-      className={`flex items-center gap-0.5 rounded-xl border border-edge bg-[var(--input-bg)] p-0.5 ${
+      className={`inline-flex items-center gap-0.5 rounded-lg border border-edge bg-card p-0.5 text-foreground ${
         switching ? "opacity-60" : ""
       }`}
       role="group"
@@ -43,14 +51,20 @@ export function LanguageToggle() {
   );
 }
 
-/** ☀️ / 🌙 theme switch (persisted in a cookie, applied instantly). */
-export function ThemeToggle({ initialTheme }: { initialTheme: Theme }) {
+/** ☀️ / 🌙 theme switch (persisted in a cookie, synced across all instances). */
+export function ThemeToggle({ initialTheme = "dark" }: { initialTheme?: Theme }) {
   const { t } = useI18n();
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const theme = useSyncExternalStore<Theme>(
+    subscribeTheme,
+    () => {
+      const dom = document.documentElement.dataset.theme;
+      return dom === "light" || dom === "dark" ? dom : initialTheme;
+    },
+    () => initialTheme,
+  );
 
   function toggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
     document.documentElement.dataset.theme = next;
     document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     try {
@@ -58,6 +72,7 @@ export function ThemeToggle({ initialTheme }: { initialTheme: Theme }) {
     } catch {
       // storage unavailable — cookie alone is enough.
     }
+    window.dispatchEvent(new CustomEvent<Theme>(THEME_SYNC_EVENT, { detail: next }));
   }
 
   return (
@@ -65,17 +80,17 @@ export function ThemeToggle({ initialTheme }: { initialTheme: Theme }) {
       type="button"
       onClick={toggle}
       aria-label={theme === "dark" ? t.theme.toLight : t.theme.toDark}
-      className="btn-icon group h-10 w-10"
+      className="btn-icon group h-9 w-9 text-foreground"
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.6}
+        strokeWidth={1.7}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-[1.15rem] w-[1.15rem] text-muted transition-colors duration-300 group-hover:text-champagne"
+        className="h-[1.1rem] w-[1.1rem] text-muted transition-colors group-hover:text-primary"
       >
         {theme === "dark" ? (
           <>

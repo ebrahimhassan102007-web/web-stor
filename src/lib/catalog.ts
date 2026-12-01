@@ -1,8 +1,8 @@
 import "server-only";
-import { db, categories, products, orders } from "@/lib/db";
+import { db, categories, products, orders, promoCodes } from "@/lib/db";
 import type { Category, Product } from "@/lib/db/schema";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/db/seed-data";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
 import { productQuerySchema, slugSchema, orderNumberSchema } from "@/lib/validation";
 
 /**
@@ -122,12 +122,118 @@ async function getPreviewOnlyRows(existingSlugs: string[] = []) {
     });
 }
 
-function getPreviewFilteredProducts(q: string, category: string, sort: "newest" | "price-asc" | "price-desc" | "rating") {
+export type CatalogSort = "newest" | "price-asc" | "price-desc" | "rating" | "popular";
+export type CatalogViewMode = "grid" | "list";
+
+export type AppliedProductFilters = {
+  q: string;
+  category: string;
+  sort: CatalogSort;
+  minPrice: string;
+  maxPrice: string;
+  minRating: number;
+  inStock: boolean;
+  featured: boolean;
+  deals: boolean;
+  delivery: string;
+  view: CatalogViewMode;
+};
+
+function parseExtraFacets(rawFilters: ProductFilters, base: { q: string; category: string; sort: "newest" | "price-asc" | "price-desc" | "rating" }): AppliedProductFilters {
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const rawSort = first(rawFilters.sort);
+  const sort: CatalogSort =
+    rawSort === "popular" ? "popular" : base.sort;
+
+  const parseUsdBound = (raw: string | undefined): string => {
+    if (!raw) return "";
+    const trimmed = raw.trim();
+    if (!/^\d{1,5}(\.\d{1,2})?$/.test(trimmed)) return "";
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0 || num > 10_000) return "";
+    return trimmed;
+  };
+
+  const minPrice = parseUsdBound(first(rawFilters.minPrice));
+  const maxPrice = parseUsdBound(first(rawFilters.maxPrice));
+
+  const rawMinRating = Number(first(rawFilters.minRating) ?? "0");
+  const minRating = Number.isInteger(rawMinRating) && rawMinRating >= 1 && rawMinRating <= 5 ? rawMinRating : 0;
+
+  const inStock = first(rawFilters.inStock) === "1";
+  const featured = first(rawFilters.featured) === "1";
+  const deals = first(rawFilters.deals) === "1";
+
+  const rawDelivery = first(rawFilters.delivery) ?? "";
+  const delivery = ["none", "player-id", "region", "activation-email"].includes(rawDelivery)
+    ? rawDelivery
+    : "";
+
+  const view: CatalogViewMode = first(rawFilters.view) === "list" ? "list" : "grid";
+
+  return {
+    q: base.q,
+    category: base.category,
+    sort,
+    minPrice,
+    maxPrice,
+    minRating,
+    inStock,
+    featured,
+    deals,
+    delivery,
+    view,
+  };
+}
+
+function matchesProductFacets(product: Product, applied: AppliedProductFilters): boolean {
+  if (applied.minPrice) {
+    const minCents = Math.round(Number(applied.minPrice) * 100);
+    if (product.priceCents < minCents) return false;
+  }
+  if (applied.maxPrice) {
+    const maxCents = Math.round(Number(applied.maxPrice) * 100);
+    if (product.priceCents > maxCents) return false;
+  }
+  if (applied.minRating > 0 && Number(product.rating) < applied.minRating) {
+    return false;
+  }
+  if (applied.inStock && product.stock <= 0) {
+    return false;
+  }
+  if (applied.featured && !product.featured) {
+    return false;
+  }
+  if (applied.deals && !(product.featured || product.priceCents <= 1500)) {
+    return false;
+  }
+  if (applied.delivery && product.inputType !== applied.delivery) {
+    return false;
+  }
+  return true;
+}
+
+function getPreviewFilteredProducts(applied: AppliedProductFilters) {
+  const { q, category, sort } = applied;
   const rows = filterPreviewProducts(q, category)
+    .filter((product) => matchesProductFacets(product, applied))
     .sort((a, b) => {
       if (sort === "price-asc") return a.priceCents - b.priceCents;
       if (sort === "price-desc") return b.priceCents - a.priceCents;
-      if (sort === "rating") return Number(b.featured) - Number(a.featured) || b.id - a.id;
+      if (sort === "popular") {
+        return (
+          b.reviewCount - a.reviewCount ||
+          Number(b.rating) - Number(a.rating) ||
+          Number(b.featured) - Number(a.featured)
+        );
+      }
+      if (sort === "rating") {
+        return (
+          Number(b.rating) - Number(a.rating) ||
+          Number(b.featured) - Number(a.featured) ||
+          b.id - a.id
+        );
+      }
       return b.id - a.id;
     })
     .slice(0, 60)
@@ -141,7 +247,7 @@ function getPreviewFilteredProducts(q: string, category: string, sort: "newest" 
       };
     });
 
-  return { rows, applied: { q, category, sort } };
+  return { rows, applied };
 }
 
 function getPreviewProductBySlug(slug: string) {
@@ -242,26 +348,40 @@ export type ProductFilters = {
   q?: string | string[];
   category?: string | string[];
   sort?: string | string[];
+  minPrice?: string | string[];
+  maxPrice?: string | string[];
+  minRating?: string | string[];
+  inStock?: string | string[];
+  featured?: string | string[];
+  deals?: string | string[];
+  delivery?: string | string[];
+  view?: string | string[];
 };
 
 export async function getFilteredProducts(rawFilters: ProductFilters) {
   const first = (v: string | string[] | undefined) =>
     Array.isArray(v) ? v[0] : v;
 
+  const rawSort = first(rawFilters.sort);
+  const normalizedBaseSort = rawSort === "popular" ? "rating" : rawSort;
+
   const parsed = productQuerySchema.safeParse({
     q: first(rawFilters.q),
     category: first(rawFilters.category),
-    sort: first(rawFilters.sort),
+    sort: normalizedBaseSort,
   });
   // Invalid query params fall back to safe defaults instead of erroring.
-  const { q, category, sort } = parsed.success
+  const base = parsed.success
     ? parsed.data
     : { q: "", category: "", sort: "newest" as const };
 
-  if (!hasDatabase()) return getPreviewFilteredProducts(q, category, sort);
+  const applied = parseExtraFacets(rawFilters, base);
+  const { q, category, sort } = applied;
+
+  if (!hasDatabase()) return getPreviewFilteredProducts(applied);
 
   try {
-  const conditions = [];
+  const conditions = [eq(products.isActive, true)];
   if (q) {
     // ilike is parameterized; escape LIKE wildcards in user input.
     const escaped = q.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -272,18 +392,37 @@ export async function getFilteredProducts(rawFilters: ProductFilters) {
         // Arabic copy is searchable too (e.g. "شدات" or "بطاقة").
         ilike(products.nameAr, `%${escaped}%`),
         ilike(products.descriptionAr, `%${escaped}%`),
-      ),
+      )!,
     );
   }
   if (category) {
     conditions.push(eq(categories.slug, category));
+  }
+  if (applied.minPrice) {
+    conditions.push(gte(products.priceCents, Math.round(Number(applied.minPrice) * 100)));
+  }
+  if (applied.maxPrice) {
+    conditions.push(lte(products.priceCents, Math.round(Number(applied.maxPrice) * 100)));
+  }
+  if (applied.inStock) {
+    conditions.push(gt(products.stock, 0));
+  }
+  if (applied.featured) {
+    conditions.push(eq(products.featured, true));
+  }
+  if (applied.deals) {
+    conditions.push(or(eq(products.featured, true), lte(products.priceCents, 1500))!);
+  }
+  if (applied.delivery) {
+    conditions.push(eq(products.inputType, applied.delivery));
   }
 
   const orderBy = {
     newest: [desc(products.createdAt), desc(products.id)],
     "price-asc": [asc(products.priceCents)],
     "price-desc": [desc(products.priceCents)],
-    rating: [desc(products.featured), desc(products.createdAt)],
+    rating: [desc(products.rating), desc(products.featured), desc(products.createdAt)],
+    popular: [desc(products.reviewCount), desc(products.rating), desc(products.featured)],
   }[sort];
 
   const rows = await db
@@ -300,18 +439,23 @@ export async function getFilteredProducts(rawFilters: ProductFilters) {
     .limit(60);
 
   if (rows.length === 0 && !(await hasDatabaseProducts())) {
-    return getPreviewFilteredProducts(q, category, sort);
+    return getPreviewFilteredProducts(applied);
   }
 
+  const filteredDbRows = rows.filter((row) => matchesProductFacets(row.product, applied));
   const showcase = await getPreviewOnlyRows(rows.map((row) => row.product.slug));
   const matchingShowcase = showcase.filter((row) => {
     const matchesCategory = !category || row.categorySlug === category;
     const searchText = [row.product.name, row.product.nameAr, row.product.description, row.product.descriptionAr].join(" ").toLocaleLowerCase();
-    return matchesCategory && (!q || searchText.includes(q.toLocaleLowerCase()));
+    return (
+      matchesCategory &&
+      (!q || searchText.includes(q.toLocaleLowerCase())) &&
+      matchesProductFacets(row.product, applied)
+    );
   });
-  return { rows: [...rows, ...matchingShowcase].slice(0, 60), applied: { q, category, sort } };
+  return { rows: [...filteredDbRows, ...matchingShowcase].slice(0, 60), applied };
   } catch (error) {
-    if (isMissingDatabaseRelation(error)) return getPreviewFilteredProducts(q, category, sort);
+    if (isMissingDatabaseRelation(error)) return getPreviewFilteredProducts(applied);
     throw error;
   }
 }
@@ -440,3 +584,116 @@ export async function orderExistsByNumber(rawNumber: string): Promise<boolean> {
     throw error;
   }
 }
+
+export type CatalogProductRow = {
+  product: Product;
+  categoryName: string;
+  categoryNameAr: string;
+  categorySlug: string;
+};
+
+/** Safe read of active public promo codes (falls back to [] when DB is unconfigured). */
+export async function getActivePublicPromos() {
+  if (!hasDatabase()) return [];
+  try {
+    const now = new Date();
+    return await db
+      .select({
+        code: promoCodes.code,
+        discountType: promoCodes.discountType,
+        discountValue: promoCodes.discountValue,
+        minSubtotalCents: promoCodes.minSubtotalCents,
+        maxDiscountCents: promoCodes.maxDiscountCents,
+        expiresAt: promoCodes.expiresAt,
+      })
+      .from(promoCodes)
+      .where(
+        and(
+          eq(promoCodes.isActive, true),
+          or(isNull(promoCodes.expiresAt), gt(promoCodes.expiresAt, now)),
+        ),
+      )
+      .orderBy(asc(promoCodes.code))
+      .limit(20);
+  } catch (error) {
+    if (isMissingDatabaseRelation(error)) return [];
+    throw error;
+  }
+}
+
+/**
+ * Real merchandising shelves for the Marketplace Homepage (`/`).
+ * Never invents discounts, reviews, or sales numbers — orders and groups actual
+ * catalog rows from the database (or read-only seed preview when DB is absent).
+ */
+export async function getMarketplaceHomeSections(): Promise<{
+  deals: CatalogProductRow[];
+  bestSellers: CatalogProductRow[];
+  recommended: CatalogProductRow[];
+  newArrivals: CatalogProductRow[];
+}> {
+  const { rows } = await getFilteredProducts({});
+
+  const deals = [...rows]
+    .filter((r) => r.product.featured || r.product.priceCents <= 1500)
+    .sort(
+      (a, b) =>
+        Number(b.product.featured) - Number(a.product.featured) ||
+        a.product.priceCents - b.product.priceCents,
+    )
+    .slice(0, 8);
+
+  const bestSellers = [...rows]
+    .sort(
+      (a, b) =>
+        b.product.reviewCount - a.product.reviewCount ||
+        Number(b.product.rating) - Number(a.product.rating) ||
+        Number(b.product.featured) - Number(a.product.featured),
+    )
+    .slice(0, 8);
+
+  const newArrivals = [...rows]
+    .sort(
+      (a, b) =>
+        new Date(b.product.createdAt).getTime() - new Date(a.product.createdAt).getTime() ||
+        b.product.id - a.product.id,
+    )
+    .slice(0, 8);
+
+  // Balanced cross-category recommendations: pick up to 2 per category in round-robin.
+  const byCategory = new Map<string, CatalogProductRow[]>();
+  for (const row of rows) {
+    const list = byCategory.get(row.categorySlug) ?? [];
+    list.push(row);
+    byCategory.set(row.categorySlug, list);
+  }
+  const recommended: CatalogProductRow[] = [];
+  for (let round = 0; round < 3 && recommended.length < 8; round++) {
+    for (const list of byCategory.values()) {
+      const candidate = list[round];
+      if (candidate && !recommended.some((r) => r.product.slug === candidate.product.slug)) {
+        recommended.push(candidate);
+        if (recommended.length >= 8) break;
+      }
+    }
+  }
+
+  return { deals, bestSellers, recommended, newArrivals };
+}
+
+/** Complementary products across other categories + same category for PDP discovery. */
+export async function getComplementaryProducts(
+  categoryId: number,
+  excludeId: number,
+  limit = 3,
+): Promise<CatalogProductRow[]> {
+  const { rows } = await getFilteredProducts({ sort: "popular" });
+  const sameCat = rows.filter(
+    (r) => r.product.categoryId === categoryId && r.product.id !== excludeId,
+  );
+  const crossCat = rows.filter(
+    (r) => r.product.categoryId !== categoryId && r.product.id !== excludeId,
+  );
+  return [...sameCat.slice(0, 2), ...crossCat.slice(0, 2)].slice(0, limit);
+}
+

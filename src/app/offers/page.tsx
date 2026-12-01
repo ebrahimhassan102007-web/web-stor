@@ -1,51 +1,126 @@
-import type { Metadata } from "next";
 import Link from "next/link";
-import { getFeaturedProducts } from "@/lib/catalog";
+import { getActivePublicPromos, getMarketplaceHomeSections } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
-import { Reveal } from "@/components/reveal";
+import { AlertBanner, BreadcrumbNav, SectionHeader } from "@/components/ui/marketplace";
+import { formatCents } from "@/lib/money";
 import { getI18n } from "@/lib/i18n/server";
-import { and, eq, gt, isNull, or, lte } from "drizzle-orm";
-import { db, promoCodes } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-export async function generateMetadata(): Promise<Metadata> {
-  const { locale } = await getI18n();
-  return { title: locale === "ar" ? "العروض" : "Offers", description: locale === "ar" ? "المنتجات المختارة من E‑Vora." : "Featured picks from E‑Vora." };
-}
+
 export default async function OffersPage() {
-  const [{ locale, t }, products] = await Promise.all([getI18n(), getFeaturedProducts(12)]);
-  const ar = locale === "ar";
-  const now = new Date();
-  const activeOffers = await db.select({ code: promoCodes.code, description: promoCodes.description, descriptionAr: promoCodes.descriptionAr, discountType: promoCodes.discountType, discountValue: promoCodes.discountValue, expiresAt: promoCodes.expiresAt }).from(promoCodes).where(and(eq(promoCodes.isPublic, true), eq(promoCodes.isActive, true), lte(promoCodes.startsAt, now), or(isNull(promoCodes.expiresAt), gt(promoCodes.expiresAt, now)))).limit(24);
-  return <div className="shell py-8 sm:py-12">
-    <section className="dawn-panel p-7 text-white sm:p-10">
-      <div aria-hidden className="absolute -end-12 -top-16 h-64 w-64 rounded-full bg-[#ecd9b4]/20 blur-3xl" />
-      <div aria-hidden className="absolute -bottom-24 start-1/3 h-56 w-56 rounded-full bg-[#f0a8a0]/15 blur-3xl" />
-      <p className="eyebrow">E‑VORA / {ar ? "اختيارات مميزة" : "FEATURED PICKS"}</p>
-      <h1 className="title-luxe relative mt-4 text-3xl sm:text-5xl">{ar ? "العروض والاختيارات" : "Offers & featured picks"}</h1>
-      <p className="relative mt-3 max-w-2xl text-sm leading-7 text-white/70">{ar ? "منتجات الذكاء الاصطناعي وشحن الألعاب والمنتجات الرقمية المختارة. الأسعار المعروضة تجريبية وليست خصومات فعلية." : "Explore selected AI subscriptions, game top-ups and digital products. Displayed prices are demo values, not live discounts."}</p>
-      <Link href="/products" className="btn-primary relative mt-6 min-h-11 px-5 py-3 text-sm">{ar ? "كل المنتجات" : "Browse all products"} →</Link>
-    </section>
-    <section aria-label={t.trust.label} className="stagger mt-4 grid gap-3 sm:grid-cols-3">
-      {[
-        { icon: "🔐", title: t.trust.vaultTitle, text: t.trust.vaultText },
-        { icon: "⚖️", title: t.trust.escrowTitle, text: t.trust.escrowText },
-        { icon: "⚡", title: t.trust.walletTitle, text: t.trust.walletText },
-      ].map((item, index) => (
-        <div key={item.title} className="surface flex items-start gap-3 p-4" style={{ "--i": index } as React.CSSProperties}>
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-edge bg-raised/50 text-lg">{item.icon}</span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold">{item.title}</p>
-            <p className="mt-1 text-xs leading-5 text-muted">{item.text}</p>
-          </div>
+  const [{ locale, t }, promos, sections] = await Promise.all([
+    getI18n(),
+    getActivePublicPromos(),
+    getMarketplaceHomeSections(),
+  ]);
+
+  const isAr = locale === "ar";
+  const topCode = promos[0]?.code;
+
+  return (
+    <div className="shell py-5 sm:py-7 space-y-8">
+      <div>
+        <BreadcrumbNav
+          items={[
+            { label: t.nav.home, href: "/" },
+            { label: t.mp.nav.deals },
+          ]}
+          ariaLabel="Breadcrumb"
+        />
+
+        <div className="hero-shell p-5 sm:p-6">
+          <span className="eyebrow-pill">🔥 {t.mp.nav.deals}</span>
+          <h1 className="title-luxe mt-2 text-2xl text-white sm:text-3xl">
+            {t.mp.home.todaysDeals}
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">
+            {isAr
+              ? "العروض النشطة في قاعدة البيانات والمنتجات الرقمية المميزة. يتم تطبيق أكواد الخصم والتحقق منها على السيرفر فقط عند الدفع."
+              : "Active public promotion codes from the database plus featured digital value picks. Promo codes are validated strictly server-side at checkout."}
+          </p>
         </div>
-      ))}
-    </section>
-    <section className="my-7">
-      <h2 className="title-luxe text-2xl">{ar ? "أكواد الخصم النشطة" : "Active promo codes"}</h2>
-      {activeOffers.length ? <div className="stagger mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{activeOffers.map((offer) => <article key={offer.code} className="glass-card p-5"><span className="badge-champagne">{offer.code}</span><p className="mt-3 font-semibold">{ar ? (offer.descriptionAr || offer.description) : offer.description}</p><p className="mt-1 text-sm text-muted">{offer.discountType === "percentage" ? `${(offer.discountValue / 100).toLocaleString(ar ? "ar-EG" : "en-US")}%` : `${(offer.discountValue / 100).toFixed(2)} USD`} {ar ? "خصم" : "off"}</p></article>)}</div> : <p className="surface mt-4 p-4 text-sm text-muted">{ar ? "لا توجد أكواد عامة نشطة حالياً." : "There are no public active promo codes right now."}</p>}
-    </section>
-    <div className="mb-5 flex items-end justify-between gap-4"><div><p className="eyebrow">{ar ? "مختارة ليك" : "CURATED FOR YOU"}</p><h2 className="title-luxe mt-2 text-2xl">{ar ? "منتجات مميزة" : "Featured products"}</h2></div><span className="badge-neutral">{products.length} {ar ? "منتج" : "items"}</span></div>
-    {products.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{products.map((product, index) => <Reveal key={product.id} delay={Math.min(index, 8) * 55} className="h-full"><ProductCard product={product} locale={locale} /></Reveal>)}</div> : <div className="glass-card p-10 text-center text-sm text-muted">{ar ? "لا توجد منتجات مميزة حالياً." : "No featured products are available yet."}</div>}
-  </div>;
+      </div>
+
+      {/* Active Public Promo Codes */}
+      <section aria-labelledby="offers-promos">
+        <SectionHeader
+          title={
+            <span id="offers-promos">
+              {isAr ? "أكواد الخصم الترويجية النشطة" : "Active Promo Codes"}
+            </span>
+          }
+          subtitle={
+            isAr
+              ? "أدخل الكود في صفحة إتمام الطلب لتطبيق الخصم تلقائياً"
+              : "Enter a code at checkout to validate and apply the discount server-side"
+          }
+          isRtl={isAr}
+        />
+
+        {promos.length === 0 ? (
+          <AlertBanner tone="info" title={isAr ? "لا توجد كوبونات عامة حالياً" : "No public promo codes right now"}>
+            {isAr
+              ? "لا توجد أكواد خصم نشطة في هذه اللحظة — تصفح العروض والاختيارات المميزة أدناه."
+              : "No active promo codes are currently published in the database — explore featured digital picks below."}
+          </AlertBanner>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {promos.map((p) => (
+              <article key={p.code} className="mp-card flex flex-col justify-between p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 font-mono text-sm font-black tracking-wider text-primary">
+                      {p.code}
+                    </span>
+                    <span className="badge-deal">
+                      {p.discountType === "percent"
+                        ? `-${p.discountValue}%`
+                        : `-${formatCents(p.discountValue, locale)}`}
+                    </span>
+                  </div>
+                  <p className="mt-2.5 text-xs text-muted">
+                    {p.minSubtotalCents > 0
+                      ? isAr
+                        ? `الحد الأدنى للسلة: ${formatCents(p.minSubtotalCents, locale)}`
+                        : `Minimum cart subtotal: ${formatCents(p.minSubtotalCents, locale)}`
+                      : isAr
+                        ? "بدون حد أدنى للطلب"
+                        : "No minimum subtotal required"}
+                    {p.maxDiscountCents
+                      ? ` · ${isAr ? "بحد أقصى" : "Cap"} ${formatCents(p.maxDiscountCents, locale)}`
+                      : ""}
+                  </p>
+                </div>
+                <Link href="/products" className="btn-secondary mt-3 w-full py-1.5 text-xs">
+                  {isAr ? "تسوّق الكتالوج" : "Shop eligible items"} →
+                </Link>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Featured & Value Marketplace Picks */}
+      <section aria-labelledby="offers-products">
+        <SectionHeader
+          title={<span id="offers-products">{t.mp.home.todaysDeals}</span>}
+          subtitle={t.mp.home.todaysDealsSub}
+          actionHref="/products?deals=1"
+          actionLabel={t.home.viewAll}
+          isRtl={isAr}
+        />
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+          {sections.deals.map(({ product, categoryName, categoryNameAr }) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              categoryName={categoryName}
+              categoryNameAr={categoryNameAr}
+              dealCode={topCode}
+            />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
