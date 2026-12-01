@@ -264,13 +264,25 @@ Production:
 | Project | `web-stor-preview` — `prj_qNhqJ0LkrOSvtRAAfpU43hUlpZ9C` |
 | URL | https://web-stor-preview.vercel.app |
 | Git | same repository, Production Branch `main`, Preview Branch `arena/35704321-web-stor` |
-| Database | Supabase project `web-stor-preview` (`twtdrdogzwaptbsdenst`), migrations `0000`–`0011` applied, catalogue seeded |
+| Database | Supabase project `biyhimmuknwumghuhjos` (`eu-west-2`), schema identical to `0000`–`0011` (253 columns, matching fingerprint), demo catalogue only — no users, no orders |
 | Integrations | none — no Neon store is attached, so nothing can fail to provision |
 | Build | `npm run build`, with `VERIFY_DEPLOYMENT=1` set so npm's `prebuild` hook runs the probe first |
 | Install | `npm ci --include=dev`, Node 22.x (`engines.node`) |
 
-`DATABASE_URL` is a Supavisor pooler URL (`aws-0-us-east-1.pooler.supabase.com:6543`),
-which stays stable when Supabase rotates the direct IPv6 host. Migrations are
+`DATABASE_URL` is a Supavisor pooler URL (`aws-0-eu-west-2.pooler.supabase.com:6543`)
+with a dedicated, least-privilege login (`evora_app`, granted per-table policies so
+the row security added in `0011` does not hide the catalogue). The pooler is the
+only endpoint reachable from a Vercel function: the direct host
+(`db.<ref>.supabase.co`) is IPv6-only and Vercel's runtime has no IPv6 egress.
+
+The Supabase project created for this work, `web-stor-preview`
+(`twtdrdogzwaptbsdenst`, `us-east-1`), is **not usable from Vercel yet**: it holds
+the same schema and seed, but Supavisor has no tenant registered for it in any
+cluster or region — every endpoint answers `XX000 Tenant or user not found`
+before a password is even checked, while a sibling project in the same
+organisation resolves normally. `npm run discover:database` reproduces this in
+one build. Until Supabase provisions that tenant, point the deployment at a
+pooler that has one. Migrations are
 **not** run by the build; they are an explicit operator step
 (`npm run db:migrate`), so a deploy can never mutate the schema.
 
