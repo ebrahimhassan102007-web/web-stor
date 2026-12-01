@@ -21,7 +21,8 @@
     "discover:database": "node --conditions=react-server --import tsx scripts/discover-database-host.ts",
     "verify:deployment": "node --conditions=react-server --import tsx scripts/verify-deployment.ts",
     "scan:headers": "node scripts/scan-headers.mjs",
-    "ops": "tsx scripts/owner-ops.ts"
+    "ops": "tsx scripts/owner-ops.ts",
+    "postbuild": "node --conditions=react-server --import tsx scripts/smoke-runtime.ts"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.0",

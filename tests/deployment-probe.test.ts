@@ -5,9 +5,13 @@ import test from "node:test";
 const source = readFileSync("scripts/verify-deployment.ts", "utf8");
 // Comments explain the contract and may name a variable; only real code is
 // scanned for leaked configuration.
-const code = source
-  .replace(/\/\*[\s\S]*?\*\//g, "")
-  .replace(/^\s*\/\/.*$/gm, "");
+function stripComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+}
+
+const code = stripComments(source);
 
 test("the deployment probe runs the homepage's real data path", () => {
   // The point of the probe is that it exercises what a visitor hits, not a
@@ -68,4 +72,45 @@ test("the prebuild hook is opt-in and fails closed", () => {
   assert.match(hook, /process\.exit\(0\)/);
   // With the flag, a probe failure must fail the build.
   assert.match(hook, /process\.exit\(result\.status \?\? 1\)/);
+});
+
+test("a deployment verifies its own HTTP surface after the build", () => {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  // `postbuild` is the only hook that runs after `next build` has produced the
+  // server, so it is where a request-level check can actually happen.
+  assert.match(pkg.scripts.postbuild ?? "", /scripts\/smoke-runtime\.ts/);
+
+  const smoke = stripComments(readFileSync("scripts/smoke-runtime.ts", "utf8"));
+  // Opt-in: an ordinary local `npm run build` must not start a server.
+  assert.match(smoke, /SMOKE_DEPLOYMENT !== "1"/);
+  // It drives the real server over HTTP, not an in-process import.
+  assert.match(smoke, /require\.resolve\("next\/dist\/bin\/next"\)/);
+  assert.match(smoke, /"start", "-p"/);
+  for (const path of ['"/products"', '"/login"', '"/cart"', '"/checkout"', '"/api/health"']) {
+    assert.ok(smoke.includes(path), `smoke run must cover ${path}`);
+  }
+  // Both route mutations are exercised, with the CSRF token the app requires.
+  assert.match(smoke, /\/api\/auth\/email\/login/);
+  assert.match(smoke, /\/api\/cart\/items/);
+  assert.match(smoke, /x-csrf-token/);
+  // A deliberate refusal is not a failure; only an unhandled error is.
+  assert.match(smoke, /CHECKOUT_DISABLED/);
+  // The run must delete the account it creates.
+  assert.match(smoke, /cleanup\(smokeEmail\)/);
+});
+
+test("the runtime smoke run never echoes credentials or response bodies", () => {
+  const smoke = stripComments(readFileSync("scripts/smoke-runtime.ts", "utf8"));
+  const db = stripComments(readFileSync("scripts/smoke-db.ts", "utf8"));
+
+  for (const forbidden of ["console.log(result.text", "console.log(text", "connectionString: process.env.DATABASE_URL}\""]) {
+    assert.equal(smoke.includes(forbidden), false, `must not print ${forbidden}`);
+  }
+  // Only status codes and error codes leave the process.
+  assert.match(smoke, /runtime-smoke \$\{JSON\.stringify/);
+  // The database helper reports success as a boolean, never a row.
+  assert.match(db, /Promise<boolean>/);
+  assert.equal(db.includes("console.log"), false);
 });

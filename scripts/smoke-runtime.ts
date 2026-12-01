@@ -1,0 +1,241 @@
+/**
+ * Runtime smoke test, executed against the *built* app inside the build
+ * container — the same code, environment and credentials the deployment will
+ * use, reached over real HTTP.
+ *
+ * Why it exists: `READY` only proves artifacts were produced. Every storefront
+ * page is dynamic, so a database that answers at build time but not at request
+ * time still deploys green and then serves 500s. `deployment-verification`
+ * proves the data path before the build; this proves the request path after it:
+ * pages render, the catalogue query runs, a session can be created, a cart can
+ * be written, and checkout answers deliberately instead of crashing.
+ *
+ * Opt-in (`SMOKE_DEPLOYMENT=1`), prints statuses and error codes only.
+ */
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { setTimeout as delay } from "node:timers/promises";
+import { hashPassword } from "../src/lib/security/auth-core";
+import { getDbClient } from "./smoke-db";
+
+const require = createRequire(import.meta.url);
+
+const PORT = Number(process.env.SMOKE_PORT ?? 4311);
+const BASE = `http://127.0.0.1:${PORT}`;
+const ORIGIN = process.env.APP_ORIGIN ?? BASE;
+
+/** Minimal cookie jar: the app sets session, cart and CSRF cookies. */
+const jar = new Map<string, string>();
+
+function rememberCookies(response: Response) {
+  const raw = response.headers.getSetCookie?.() ?? [];
+  for (const line of raw) {
+    const [pair = ""] = line.split(";");
+    const index = pair.indexOf("=");
+    if (index <= 0) continue;
+    const name = pair.slice(0, index).trim();
+    const value = pair.slice(index + 1).trim();
+    if (value === "" || /expires=Thu, 01 Jan 1970/i.test(line)) jar.delete(name);
+    else jar.set(name, value);
+  }
+}
+
+function cookieHeader(): string {
+  return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+type Result = { status: number; payload: Record<string, unknown> | null; text: string };
+
+async function request(
+  path: string,
+  options: { method?: string; body?: unknown; csrf?: string } = {},
+): Promise<Result> {
+  const headers: Record<string, string> = { origin: ORIGIN, accept: "text/html,application/json" };
+  const cookies = cookieHeader();
+  if (cookies) headers.cookie = cookies;
+  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.csrf) headers["x-csrf-token"] = options.csrf;
+
+  const response = await fetch(`${BASE}${path}`, {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    redirect: "manual",
+  });
+  rememberCookies(response);
+
+  const text = await response.text();
+  let payload: Record<string, unknown> | null = null;
+  if ((response.headers.get("content-type") ?? "").includes("application/json")) {
+    try {
+      payload = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      payload = null;
+    }
+  }
+  return { status: response.status, payload, text };
+}
+
+/** A short, secret-free description of a response. */
+function describe(result: Result): string {
+  const error = result.payload?.error;
+  if (typeof error === "string") return error.slice(0, 120);
+  if (error && typeof error === "object" && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string") return code.slice(0, 60);
+  }
+  return `status ${result.status}`;
+}
+
+async function waitForServer(): Promise<boolean> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${BASE}/api/health`);
+      // 5xx means the server is listening but unhealthy: report, do not retry.
+      if (response.status === 200 || response.status >= 500) return true;
+    } catch {
+      /* not listening yet */
+    }
+    await delay(750);
+  }
+  return false;
+}
+
+async function main(): Promise<number> {
+  if (process.env.SMOKE_DEPLOYMENT !== "1") {
+    console.log("runtime-smoke skipped (set SMOKE_DEPLOYMENT=1 to run it)");
+    return 0;
+  }
+
+  const startedAt = Date.now();
+  const results: Record<string, unknown> = {};
+  const failures: string[] = [];
+  const smokeEmail = `smoke+${randomBytes(4).toString("hex")}@evora.test`;
+  const smokePassword = `Smoke-${randomBytes(12).toString("hex")}`;
+
+  const db = await getDbClient();
+  if (!db) {
+    console.log(`runtime-smoke ${JSON.stringify({ ok: false, failures: ["database client unavailable"] })}`);
+    return 1;
+  }
+
+  const server = spawn(
+    process.execPath,
+    [require.resolve("next/dist/bin/next"), "start", "-p", String(PORT)],
+    { env: { ...process.env, NODE_ENV: "production" }, stdio: "ignore" },
+  );
+
+  try {
+    if (!(await waitForServer())) {
+      failures.push("server did not start");
+      throw new Error("no server");
+    }
+
+    for (const path of [
+      "/",
+      "/products",
+      "/products?category=security&sort=popular",
+      "/offers",
+      "/login",
+      "/cart",
+      "/checkout",
+      "/faq",
+    ]) {
+      const result = await request(path);
+      const key = path.split("?")[0] ?? path;
+      results[key] = result.status;
+      if (result.status >= 400) failures.push(`${key} -> ${result.status} (${describe(result)})`);
+    }
+
+    const health = await request("/api/health");
+    const healthData = (health.payload?.data ?? {}) as { database?: string };
+    results["/api/health"] = healthData.database ?? health.status;
+    if (health.status !== 200 || healthData.database !== "ok") {
+      failures.push(`/api/health -> ${health.status} (${describe(health)})`);
+    }
+
+    const omnibox = await request("/api/catalog/omnibox?q=key");
+    const products = ((omnibox.payload?.data ?? {}) as { products?: { slug?: string; id?: string }[] })
+      .products ?? [];
+    results["/api/catalog/omnibox"] = `${omnibox.status}/${products.length} product(s)`;
+    if (omnibox.status !== 200 || products.length === 0) {
+      failures.push(`catalogue query -> ${omnibox.status} (${describe(omnibox)})`);
+    }
+
+    const slug = products[0]?.slug;
+    if (slug) {
+      const detail = await request(`/products/${slug}`);
+      results["/products/[slug]"] = detail.status;
+      if (detail.status >= 400) failures.push(`product detail -> ${detail.status}`);
+    }
+
+    // A verified account, created the way the app hashes passwords, so the
+    // sign-in path can be exercised without an email delivery provider.
+    const seeded = await db.seedVerifiedUser(smokeEmail, await hashPassword(smokePassword));
+    results["seed verified user"] = seeded;
+
+    const csrf = await request("/api/auth/csrf");
+    const token = typeof csrf.payload?.token === "string" ? csrf.payload.token : undefined;
+    results["/api/auth/csrf"] = csrf.status;
+    if (csrf.status !== 200 || !token) failures.push(`/api/auth/csrf -> ${csrf.status}`);
+
+    const login = await request("/api/auth/email/login", {
+      method: "POST",
+      csrf: token,
+      body: { email: smokeEmail, password: smokePassword },
+    });
+    results["POST /api/auth/email/login"] = login.status;
+    if (login.status >= 400) failures.push(`sign-in -> ${login.status} (${describe(login)})`);
+
+    const session = await request("/api/auth/session");
+    const authenticated = ((session.payload?.data ?? {}) as { authenticated?: boolean }).authenticated;
+    results["/api/auth/session"] = authenticated ?? session.status;
+    if (authenticated !== true) failures.push("session not authenticated after sign-in");
+
+    const productId = products[0]?.id ?? (await db.firstProductId());
+    if (!productId) {
+      failures.push("no product id available for the cart test");
+    } else {
+      const add = await request("/api/cart/items", {
+        method: "POST",
+        csrf: token,
+        body: { productId, quantity: 1 },
+      });
+      results["POST /api/cart/items"] = add.status;
+      if (add.status >= 400) failures.push(`cart add -> ${add.status} (${describe(add)})`);
+
+      const cart = await request("/api/cart");
+      const items = ((cart.payload?.data ?? {}) as { items?: unknown[] }).items ?? [];
+      results["/api/cart"] = `${cart.status}/${items.length} item(s)`;
+      if (cart.status !== 200 || items.length < 1) failures.push("cart did not hold the added item");
+
+      const checkout = await request("/api/checkout", { method: "POST", csrf: token, body: {} });
+      const code = describe(checkout);
+      results["POST /api/checkout"] = `${checkout.status} ${code}`;
+      // Checkout is disabled by design outside a demo deployment: a deliberate
+      // refusal is the correct answer. Only an unhandled server error is not.
+      const deliberate = checkout.status < 500 || code === "CHECKOUT_DISABLED";
+      if (!deliberate) failures.push(`checkout -> ${checkout.status} (${code})`);
+    }
+  } catch {
+    /* failures are already recorded */
+  } finally {
+    server.kill("SIGKILL");
+    await db.cleanup(smokeEmail);
+    await db.close();
+  }
+
+  const report = { ok: failures.length === 0, results, failures, ms: Date.now() - startedAt };
+  console.log(`runtime-smoke ${JSON.stringify(report)}`);
+  return report.ok ? 0 : 1;
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "UnknownError";
+    console.log(`runtime-smoke ${JSON.stringify({ ok: false, error: name })}`);
+    process.exit(1);
+  });

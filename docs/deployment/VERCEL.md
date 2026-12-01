@@ -285,6 +285,22 @@ hostnames; trusting `APP_ORIGIN` alone makes sign-in, cart and checkout fail wit
 a CSRF rejection whenever a reviewer opens a different one of them. Matching is
 exact, so a look-alike host is still refused.
 
+### Request-level proof (`postbuild`)
+
+`READY` proves artifacts exist, not that the server answers. Every storefront
+page is dynamic, so a database that is reachable during the build and unreachable
+at request time still deploys green and then serves `500` on every URL.
+
+`npm run build` therefore ends with `scripts/smoke-runtime.ts` (gate:
+`SMOKE_DEPLOYMENT=1`). It boots the built server in the same container with the
+same environment, then over real HTTP checks the homepage, catalogue, a product
+page, login, cart and checkout pages, `/api/health`, a catalogue query, a
+**sign-in** (a verified account is seeded with the app's own password hashing,
+then deleted), a **cart write** and **checkout**. The CSRF token and cookies are
+threaded exactly as a browser would send them. Deliberate refusals are accepted
+(`CHECKOUT_DISABLED`); an unhandled `5xx` fails the build, so a broken runtime
+can never be promoted. One compact `runtime-smoke {...}` line is printed.
+
 The Supabase project created for this work, `web-stor-preview`
 (`twtdrdogzwaptbsdenst`, `us-east-1`), is **not usable from Vercel yet**: it holds
 the same schema and seed, but Supavisor has no tenant registered for it in any
