@@ -557,6 +557,51 @@ test("0011 enables RLS on every public table and guards the ledger against TRUNC
   }
 });
 
+test("the integration reset can lift the ledger guard and restores it", async () => {
+  // `tests/postgres-behaviour.test.ts` truncates a disposable database between
+  // tests. That reset must be able to empty `wallet_ledger` without weakening
+  // the guard for anything that runs afterwards.
+  const { client } = await freshDatabase();
+  try {
+    const reset = SOURCE("tests/postgres-behaviour.test.ts");
+    assert.match(reset, /ALTER TABLE wallet_ledger DISABLE TRIGGER USER/);
+    assert.match(reset, /ALTER TABLE wallet_ledger ENABLE TRIGGER USER/);
+    // The enable must sit in a `finally` so a failed truncate cannot leave the
+    // guard lifted.
+    const disable = reset.indexOf("DISABLE TRIGGER USER");
+    const enable = reset.indexOf("ENABLE TRIGGER USER");
+    assert.ok(disable < enable);
+    assert.match(reset.slice(disable, enable), /try \{/);
+
+    await client.query("ALTER TABLE public.wallet_ledger DISABLE TRIGGER USER");
+    await client.query("TRUNCATE public.wallet_ledger");
+    await client.query("ALTER TABLE public.wallet_ledger ENABLE TRIGGER USER");
+
+    const triggers = await client.query<{ tgname: string; tgenabled: string }>(
+      `SELECT t.tgname, t.tgenabled
+       FROM pg_trigger t
+       WHERE t.tgrelid = 'public.wallet_ledger'::regclass AND NOT t.tgisinternal`,
+    );
+    assert.equal(triggers.rows.length, 2);
+    assert.deepEqual(
+      triggers.rows.map((row) => row.tgenabled),
+      ["O", "O"],
+      "both ledger triggers must be enabled again",
+    );
+
+    let truncatedAgain = false;
+    try {
+      await client.query("TRUNCATE public.wallet_ledger");
+      truncatedAgain = true;
+    } catch {
+      // expected: the guard is back
+    }
+    assert.equal(truncatedAgain, false);
+  } finally {
+    await client.close();
+  }
+});
+
 test("0011 revokes the API-role surface without dropping data", () => {
   const sql = SOURCE("drizzle/0011_rls_and_privilege_hardening.sql");
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
