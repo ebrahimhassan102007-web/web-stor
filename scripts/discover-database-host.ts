@@ -21,7 +21,7 @@ import { Pool } from "pg";
 import { resolveDatabaseUrl } from "../src/lib/db/config";
 
 type Endpoint = { label: string; host: string; port: number };
-type Candidate = Endpoint & { user: string };
+type Candidate = Endpoint & { user: string; sni?: string };
 
 /**
  * Supavisor routes on the full user name (`postgres.<project-ref>`) and on the
@@ -64,10 +64,11 @@ function candidates(connectionUrl: URL): Candidate[] {
   const ref = declaredUser.includes(".") ? declaredUser.split(".").pop() : undefined;
   const preferredRegion = process.env.DATABASE_REGION?.trim();
   const regions = preferredRegion ? [preferredRegion] : POOLER_REGIONS;
+  const directHost = ref ? `db.${ref}.supabase.co` : undefined;
 
   const list: Candidate[] = [];
-  if (ref) {
-    list.push({ label: "direct", host: `db.${ref}.supabase.co`, port: 5432, user: declaredUser });
+  if (ref && directHost) {
+    list.push({ label: "direct", host: directHost, port: 5432, user: declaredUser });
   }
 
   for (const cluster of ["aws-0", "aws-1"]) {
@@ -82,10 +83,34 @@ function candidates(connectionUrl: URL): Candidate[] {
   }
 
   if (ref) {
-    list.push({ label: "pooler-project", host: `pooler.${ref}.supabase.co`, port: 6543, user: declaredUser });
-  }
-  if (ref) {
-    list.push({ label: "pooler-supabase-co", host: `aws-0-${regions[0]}.pooler.supabase.co`, port: 6543, user: declaredUser });
+    // Supavisor can also resolve the tenant from TLS SNI rather than the user
+    // name; a pooler endpoint reached without the right SNI answers "tenant not
+    // found" exactly like a nonexistent tenant does.
+    list.push({
+      label: "pooler-aws-1-us-east-1-sni-project",
+      host: "aws-1-us-east-1.pooler.supabase.com",
+      port: 6543,
+      user: declaredUser,
+      sni: directHost,
+    });
+    list.push({
+      label: "pooler-aws-0-us-east-1-sni-project",
+      host: "aws-0-us-east-1.pooler.supabase.com",
+      port: 6543,
+      user: declaredUser,
+      sni: directHost,
+    });
+    // The region-less shapes some clients are given.
+    list.push({ label: "pooler-root-6543", host: "pooler.supabase.com", port: 6543, user: declaredUser });
+    list.push({ label: "pooler-ref-sub", host: `${ref}.pooler.supabase.com`, port: 6543, user: declaredUser });
+    list.push({ label: "pooler-dot-ref", host: `pooler.${ref}.supabase.com`, port: 6543, user: declaredUser });
+    // Same tenant, spelled without the project suffix.
+    list.push({
+      label: "pooler-aws-0-us-east-1-plain",
+      host: "aws-0-us-east-1.pooler.supabase.com",
+      port: 6543,
+      user: "postgres",
+    });
   }
 
   return list;
@@ -101,7 +126,9 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
     database: decodeURIComponent(connectionUrl.pathname.replace(/^\//, "")) || "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: { rejectUnauthorized: false },
+    ssl: candidate.sni
+      ? { rejectUnauthorized: false, servername: candidate.sni }
+      : { rejectUnauthorized: false },
   });
 
   try {
