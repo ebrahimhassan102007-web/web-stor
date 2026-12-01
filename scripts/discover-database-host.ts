@@ -30,40 +30,64 @@ type Candidate = Endpoint & { user: string };
  * found" (XX000) — indistinguishable, from outside, from a wrong password or a
  * broken application, which is why every combination is tried and labelled.
  */
+/**
+ * Supavisor answers on `aws-<cluster>-<region>.pooler.supabase.com` and routes
+ * by the project ref embedded in the user name. The cluster generation and the
+ * region in that hostname are not reported anywhere the deployment can read, and
+ * a wrong guess is answered with "Tenant or user not found" (XX000) — the same
+ * thing a wrong password or a broken application looks like from outside. So the
+ * sweep asks every cluster generation in every region Supabase runs, and only
+ * the endpoints that actually answer are listed.
+ */
+const POOLER_REGIONS = [
+  "us-east-1",
+  "us-east-2",
+  "us-west-1",
+  "us-west-2",
+  "ca-central-1",
+  "sa-east-1",
+  "eu-west-1",
+  "eu-west-2",
+  "eu-west-3",
+  "eu-central-1",
+  "eu-central-2",
+  "eu-north-1",
+  "ap-south-1",
+  "ap-southeast-1",
+  "ap-southeast-2",
+  "ap-northeast-1",
+  "ap-northeast-2",
+];
+
 function candidates(connectionUrl: URL): Candidate[] {
   const declaredUser = decodeURIComponent(connectionUrl.username);
   const ref = declaredUser.includes(".") ? declaredUser.split(".").pop() : undefined;
-  const host = connectionUrl.hostname;
-  const region =
-    process.env.DATABASE_REGION?.trim() ||
-    (/([a-z]{2}-[a-z]+-\d)/.exec(host)?.[1] ?? "us-east-1");
+  const preferredRegion = process.env.DATABASE_REGION?.trim();
+  const regions = preferredRegion ? [preferredRegion] : POOLER_REGIONS;
 
-  const hosts: Endpoint[] = [];
+  const list: Candidate[] = [];
   if (ref) {
-    hosts.push({ label: "direct", host: `db.${ref}.supabase.co`, port: 5432 });
+    list.push({ label: "direct", host: `db.${ref}.supabase.co`, port: 5432, user: declaredUser });
   }
+
   for (const cluster of ["aws-0", "aws-1"]) {
-    for (const port of [6543, 5432]) {
-      hosts.push({
-        label: `pooler-${cluster}-${port}`,
+    for (const region of regions) {
+      list.push({
+        label: `pooler-${cluster}-${region}`,
         host: `${cluster}-${region}.pooler.supabase.com`,
-        port,
+        port: 6543,
+        user: declaredUser,
       });
     }
   }
-  hosts.push({ label: "pooler-region-6543", host: `${region}.pooler.supabase.com`, port: 6543 });
 
-  const users = ref ? [declaredUser, "postgres"] : [declaredUser];
-  const seen = new Set<string>();
-  const list: Candidate[] = [];
-  for (const endpoint of hosts) {
-    for (const user of users) {
-      const key = `${endpoint.host}:${endpoint.port}:${user}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push({ ...endpoint, user });
-    }
+  if (ref) {
+    list.push({ label: "pooler-project", host: `pooler.${ref}.supabase.co`, port: 6543, user: declaredUser });
   }
+  if (ref) {
+    list.push({ label: "pooler-supabase-co", host: `aws-0-${regions[0]}.pooler.supabase.co`, port: 6543, user: declaredUser });
+  }
+
   return list;
 }
 
@@ -130,11 +154,15 @@ async function main() {
   }
 
   const winner = results.find((result) => result.ok);
+  // Endpoints that do not exist resolve in milliseconds; only list the ones that
+  // actually answered, plus a count of the ones that did not.
+  const answered = results.filter((result) => !String(result.reason ?? "").includes("ENOTFOUND"));
   console.log(
     `database-discovery ${JSON.stringify({
       ok: Boolean(winner),
       working: winner ? { host: winner.label, user: winner.user } : null,
-      endpoints: results,
+      answered,
+      silent: results.length - answered.length,
     })}`,
   );
   process.exit(winner ? 0 : 1);
