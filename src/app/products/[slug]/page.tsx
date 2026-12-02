@@ -182,23 +182,21 @@ export default async function ProductDetailPage({
               </div>
             </div>
 
-            {/* Center Price & Stock Snapshot */}
-            <div className="border-b border-edge pb-4">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <span className="text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
-                  {formatCents(product.priceCents, locale)}
+            {/* Price + availability, stated once here so mobile readers see it
+                before the buy box (which sits after the description below). */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge pb-4">
+              <span className="text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
+                {formatCents(product.priceCents, locale)}
+              </span>
+              {inStock ? (
+                <span className="badge-green">
+                  {lowStock
+                    ? fill(t.mp.card.lowStockCount, { count: product.stock })
+                    : fill(t.product.codesAvailable, { count: product.stock })}
                 </span>
-                {inStock ? (
-                  <span className="badge-green">
-                    {lowStock
-                      ? fill(t.mp.card.lowStockCount, { count: product.stock })
-                      : fill(t.product.codesAvailable, { count: product.stock })}
-                  </span>
-                ) : (
-                  <span className="badge-neutral">{t.mp.card.previewUnavailable}</span>
-                )}
-              </div>
-              <p className="mt-1.5 text-xs text-muted">{t.mp.cart.serverPriceNote}</p>
+              ) : (
+                <span className="badge-neutral">{t.mp.card.previewUnavailable}</span>
+              )}
             </div>
 
             {/* Product Description */}
@@ -261,6 +259,9 @@ export default async function ProductDetailPage({
               inputType={product.inputType}
               showBuyNow
             />
+            <p className="text-[0.7rem] leading-relaxed text-muted">
+              {t.mp.cart.serverPriceNote}
+            </p>
 
             {/* Buy Box Merchant & Policy Metadata */}
             <dl className="space-y-2 border-t border-edge pt-3.5 text-xs">
@@ -330,8 +331,10 @@ export default async function ProductDetailPage({
           </h2>
           <dl className="divide-y divide-edge text-xs sm:text-sm">
             <div className="grid grid-cols-3 gap-2 py-2.5">
-              <dt className="font-semibold text-muted">{t.mp.pdp.specSku}</dt>
-              <dd className="col-span-2 font-mono">{product.slug}</dd>
+              <dt className="font-semibold text-muted">{t.mp.pdp.soldBy}</dt>
+              <dd className="col-span-2">
+                {product.sellerId ? t.card.verifiedSeller : t.card.officialStore}
+              </dd>
             </div>
             <div className="grid grid-cols-3 gap-2 py-2.5">
               <dt className="font-semibold text-muted">{t.mp.catalog.department}</dt>

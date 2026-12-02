@@ -339,6 +339,13 @@ export function ProductCatalogToolbar({
     });
   };
 
+  const deliveryOptions = [
+    { value: "none", label: t.mp.card.reqInstant },
+    { value: "player-id", label: t.mp.card.reqPlayerId },
+    { value: "region", label: t.mp.card.reqRegion },
+    { value: "activation-email", label: t.mp.card.reqEmail },
+  ];
+
   useEffect(() => {
     if (!mobileDrawerOpen) return;
     const prev = document.documentElement.style.overflow;
@@ -405,9 +412,10 @@ export function ProductCatalogToolbar({
     });
   }
   if (applied.delivery) {
+    const deliveryChoice = deliveryOptions.find((o) => o.value === applied.delivery);
     activeChips.push({
       key: "delivery",
-      label: applied.delivery,
+      label: deliveryChoice?.label ?? applied.delivery,
       clear: () => apply({ delivery: "" }),
     });
   }
@@ -478,6 +486,45 @@ export function ProductCatalogToolbar({
       <div
         className={`mp-card mb-4 p-3 transition-opacity sm:px-4 ${pending ? "opacity-65" : ""}`}
       >
+        {/* Search inside the catalogue. Submits the same `q` parameter the
+            header omnibox uses, so results and API stay identical. */}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget).get("q");
+            apply({ q: String(value ?? "").trim() });
+          }}
+          role="search"
+          className="mb-3 flex items-center gap-2"
+        >
+          <label htmlFor="catalog-search" className="sr-only">
+            {t.mp.catalog.searchInCatalog}
+          </label>
+          <input
+            key={applied.q}
+            id="catalog-search"
+            name="q"
+            type="search"
+            defaultValue={applied.q}
+            placeholder={t.mp.catalog.searchInCatalog}
+            aria-label={t.mp.catalog.searchInCatalog}
+            className="input-dark min-h-9 min-w-0 flex-1 px-3 py-1.5 text-xs sm:text-sm"
+          />
+          <button type="submit" className="btn-primary min-h-9 shrink-0 px-3 py-1.5 text-xs">
+            {t.mp.catalog.searchSubmit}
+          </button>
+          {applied.q && (
+            <button
+              type="button"
+              onClick={() => apply({ q: "" })}
+              className="btn-secondary min-h-9 shrink-0 px-2.5 py-1.5 text-xs"
+              aria-label={t.mp.catalog.searchClear}
+            >
+              ✕
+            </button>
+          )}
+        </form>
+
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Result count + Mobile Filter button */}
           <div className="flex items-center gap-2">

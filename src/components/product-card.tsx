@@ -257,6 +257,11 @@ export function ProductCard({
                 {dealCode ? `${t.mp.card.promoEligible}: ${dealCode}` : t.mp.card.featuredOffer}
               </span>
             )}
+            {!inStock && (
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-black/60 py-1 text-center text-[0.62rem] font-extrabold uppercase tracking-wider text-white backdrop-blur-xs">
+                {t.card.previewOnly}
+              </span>
+            )}
           </Link>
 
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
@@ -418,6 +423,14 @@ export function ProductCard({
               👁
             </button>
           </div>
+
+          {/* Availability is stated on the artwork too, so an unbuyable listing
+              never looks like a buyable one at a glance. */}
+          {!inStock && (
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-black/60 py-1 text-center text-[0.62rem] font-extrabold uppercase tracking-wider text-white backdrop-blur-xs">
+              {t.card.previewOnly}
+            </span>
+          )}
         </div>
 
         {/* Dense Commerce Card Body */}

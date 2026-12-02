@@ -133,3 +133,40 @@ test("Marketplace Redesign: /register is a real route that reuses the auth panel
     "signup must still post to the existing register endpoint",
   );
 });
+
+test("Marketplace Redesign: cards and PDP show only fields the catalogue actually has", () => {
+  const card = readSrc("src/components/product-card.tsx");
+  // No invented merchandising numbers anywhere in the card.
+  for (const forbidden of ["oldPrice", "compareAt", "discountPercent", "wasPrice"]) {
+    assert.ok(!card.includes(forbidden), `product card must not invent ${forbidden}`);
+  }
+  // Rating is rendered only behind the real-reviews guard.
+  assert.match(card, /const hasRealReviews = Number\(product\.rating\) > 0 && product\.reviewCount > 0;/);
+  // Availability is derived from stock, never guessed.
+  assert.match(card, /const inStock = product\.stock > 0;/);
+  assert.match(card, /const lowStock = product\.stock > 0 && product\.stock <= 5;/);
+
+  const pdp = readSrc("src/app/products/[slug]/page.tsx");
+  for (const forbidden of ["oldPrice", "compareAt", "discountPercent", "wasPrice"]) {
+    assert.ok(!pdp.includes(forbidden), `PDP must not invent ${forbidden}`);
+  }
+  assert.ok(pdp.includes("hasRealReviews"), "PDP rating block must stay guarded");
+});
+
+test("Marketplace Redesign: catalogue search reuses the existing q filter and honest sort labels", () => {
+  const filters = readSrc("src/components/product-filters.tsx");
+  // The search box writes the same `q` parameter the omnibox uses.
+  assert.match(filters, /name="q"/);
+  assert.match(filters, /apply\(\{ q: String\(value \?\? ""\)\.trim\(\) \}\)/);
+  // Every offered sort key must be backed by a real column.
+  for (const sort of ["newest", "popular", "rating", "price-asc", "price-desc"]) {
+    assert.ok(filters.includes(`value: "${sort}"`), `sort option ${sort} missing`);
+  }
+
+  const en = dictionaries.en as unknown as { mp: { catalog: Record<string, string> } };
+  const ar = dictionaries.ar as unknown as { mp: { catalog: Record<string, string> } };
+  // `popular` orders by review count, so the label must not claim sales volume.
+  assert.ok(!/best sell/i.test(en.mp.catalog.sortPopular!), "sort label must not claim sales data");
+  assert.ok(!/مبيع/.test(ar.mp.catalog.sortPopular!), "AR sort label must not claim sales data");
+  assert.ok(en.mp.catalog.searchInCatalog && ar.mp.catalog.searchInCatalog);
+});
