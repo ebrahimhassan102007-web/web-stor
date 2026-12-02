@@ -6,10 +6,10 @@ import { enforceAuthRateLimit } from "@/lib/security/auth-rate-limit";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
 import { db } from "@/lib/db";
 import { shredOrderVaultInTransaction } from "@/lib/security/vault-shred";
+import { orderIdSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ orderId: string }> };
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Cryptographic burn-after-reveal (S-26).
@@ -25,13 +25,14 @@ export async function POST(request: NextRequest, context: Context) {
   const guard = await guardMutatingRequest(request);
   if (guard) return guard;
 
-  const user = await getCurrentAccountUser();
-  if (!user) return jsonError("AUTH_REQUIRED", 401);
-
   const { orderId } = await context.params;
-  if (!UUID_RE.test(orderId)) return jsonError("ORDER_NOT_FOUND", 404);
+  const id = orderIdSchema.safeParse(orderId);
+  if (!id.success) return jsonError("ORDER_NOT_FOUND", 404);
 
   try {
+    const user = await getCurrentAccountUser();
+    if (!user) return jsonError("AUTH_REQUIRED", 401);
+
     if (
       !(await enforceAuthRateLimit(request, "fulfillment-shred", user.email, {
         windowMs: 10 * 60_000,
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest, context: Context) {
     }
 
     const outcome = await db.transaction((tx) =>
-      shredOrderVaultInTransaction(tx, { orderId, userId: user.id }),
+      shredOrderVaultInTransaction(tx, { orderId: id.data, userId: user.id }),
     );
     if (!outcome.ok) {
       return outcome.error === "NOT_REVEALED"

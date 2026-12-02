@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
   type ScryptOptions,
 } from "node:crypto";
+import { classifyRequestPath } from "./threat-policy";
 
 const SCRYPT_N = 16_384;
 const SCRYPT_R = 8;
@@ -158,6 +159,11 @@ export async function verifyPassword(
 
 /**
  * Only same-origin, relative paths are accepted after an OAuth callback.
+ *
+ * A path that the proxy itself answers with `404` (the removed `/admin`
+ * surface, scanner families such as `/.env`) is refused as well: allowing
+ * `returnTo=/.env` would bounce the visitor into a request the threat shield
+ * treats as an intrusion and ban them for.
  * Query strings are preserved; fragments are discarded because they are not
  * sent to the server. All invalid values fall back to the account page.
  */
@@ -174,6 +180,7 @@ export function safeReturnPath(value: string | null | undefined): string {
   try {
     const parsed = new URL(value, "https://evora.invalid");
     if (parsed.origin !== "https://evora.invalid") return "/account";
+    if (classifyRequestPath(parsed.pathname).action !== "allow") return "/account";
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return "/account";

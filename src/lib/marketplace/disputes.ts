@@ -123,7 +123,10 @@ export type ResolveDisputeOutcome =
       blockedSellerIds: string[];
       orderNumber: string;
     }
-  | { ok: false; error: "DISPUTE_NOT_FOUND" | "INVALID_ACTION" | "ORDER_NOT_REFUNDABLE" };
+  | {
+      ok: false;
+      error: "DISPUTE_NOT_FOUND" | "INVALID_ACTION" | "ORDER_NOT_REFUNDABLE" | "NOTE_REQUIRED";
+    };
 
 /**
  * Owner resolution. Atomic and idempotent:
@@ -175,6 +178,12 @@ export async function resolveOrderDisputeInTransaction(
       orderNumber: order.orderNumber,
     };
   }
+
+  // `order_disputes_closed_has_resolution` requires a non-empty note on every
+  // closed dispute. Checking it here turns a raw CHECK violation (an opaque
+  // 500, and an aborted transaction) into a typed outcome the caller can
+  // explain — the database constraint stays as the final backstop.
+  if (note.length < 3) return { ok: false, error: "NOTE_REQUIRED" };
 
   if (input.action === "reject") {
     await tx

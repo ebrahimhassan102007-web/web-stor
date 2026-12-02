@@ -489,6 +489,12 @@ const REQUIREMENTS: Readonly<Record<string, Requirement>> = {
   "0009_security_threat_shield": THREAT_SHIELD_REQUIREMENT,
   "0010_marketplace_sellers_disputes_and_vault_v2":
     MARKETPLACE_SELLERS_DISPUTES_VAULT_V2_REQUIREMENT,
+  // `0011_rls_and_privilege_hardening` is deliberately absent. A requirement
+  // exists to detect drift on an adopted schema; 0011 creates no table and its
+  // only durable object is a guard trigger on `wallet_ledger`. Declaring it here
+  // would let a database that already has that trigger count as "present" and be
+  // *adopted* without ever replaying the revokes. Every statement in 0011 is
+  // idempotent, so the runner should always execute it normally.
 };
 
 async function rows<T extends Record<string, unknown>>(

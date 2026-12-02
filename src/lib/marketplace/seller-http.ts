@@ -14,12 +14,31 @@ import type { SellerProfileRow } from "@/lib/marketplace/seller-store";
  */
 
 type Refused = { response: NextResponse };
+
+/**
+ * Resolve the caller's seller context without letting a database outage escape
+ * the route handler. Every `require*` helper goes through this, so an
+ * unavailable session store answers the API's uniform `503` instead of an
+ * unhandled rejection.
+ */
+async function safeSellerContext(): Promise<SellerContext | null | "unavailable"> {
+  try {
+    return await loadSellerContext();
+  } catch {
+    return "unavailable";
+  }
+}
+
+function outageResponse(): Refused {
+  return { response: jsonError("SELLER_UNAVAILABLE", 503) };
+}
 type Authed = { context: SellerContext };
 export type SellerGateResultResponse = Refused | Authed;
 
 /** Any authenticated account (used by `apply`: customers may become sellers). */
 export async function requireSellerUser(): Promise<SellerGateResultResponse> {
-  const context = await loadSellerContext();
+  const context = await safeSellerContext();
+  if (context === "unavailable") return outageResponse();
   if (!context) return { response: jsonError("AUTH_REQUIRED", 401) };
   return { context };
 }
@@ -28,7 +47,8 @@ export type ApprovedSellerResult = Refused | { context: SellerContext; seller: S
 
 /** An authenticated seller whose profile is approved (read-only money views). */
 export async function requireApprovedSeller(): Promise<ApprovedSellerResult> {
-  const context = await loadSellerContext();
+  const context = await safeSellerContext();
+  if (context === "unavailable") return outageResponse();
   if (!context) return { response: jsonError("AUTH_REQUIRED", 401) };
   if (!context.seller) return { response: jsonError("SELLER_NOT_REGISTERED", 403) };
   if (context.seller.status !== "approved") {
@@ -60,7 +80,8 @@ export type LiveSellerResult = Refused | { context: SellerContext; seller: Selle
  * Publishing listings and importing **live** stock require all three.
  */
 export async function requireLiveSeller(): Promise<LiveSellerResult> {
-  const context = await loadSellerContext();
+  const context = await safeSellerContext();
+  if (context === "unavailable") return outageResponse();
   if (!context) return { response: jsonError("AUTH_REQUIRED", 401) };
   if (!context.seller) return { response: jsonError("SELLER_NOT_REGISTERED", 403) };
   if (!context.gates.ready) return { response: sellerGateRefusal(context.gates) };

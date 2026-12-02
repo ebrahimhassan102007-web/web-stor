@@ -4,10 +4,17 @@ import { db, emailVerificationCodes, users } from "@/lib/db";
 import type { Locale } from "@/lib/i18n/dictionary";
 import { createVerificationCode, hashVerificationCode, verifyVerificationCode } from "@/lib/security/auth-core";
 import { sendVerificationEmail } from "@/lib/security/email";
+import {
+  EMAIL_CODE_MAX_ATTEMPTS,
+  EMAIL_CODE_TTL_MS,
+  EMAIL_RESEND_COOLDOWN_MS,
+} from "@/lib/security/email-code-policy";
 
-export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
-export const EMAIL_RESEND_COOLDOWN_MS = 60 * 1000;
-export const EMAIL_CODE_MAX_ATTEMPTS = 5;
+export {
+  EMAIL_CODE_MAX_ATTEMPTS,
+  EMAIL_CODE_TTL_MS,
+  EMAIL_RESEND_COOLDOWN_MS,
+} from "@/lib/security/email-code-policy";
 
 export type VerificationIssue = "sent" | "cooldown" | "not-pending";
 

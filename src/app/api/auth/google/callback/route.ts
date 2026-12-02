@@ -2,12 +2,14 @@ import { eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { db, accountSessions, emailVerificationCodes, googleOAuthStates, users } from "@/lib/db";
+import { db, accountSessions, emailVerificationCodes, googleOAuthStates, pendingTwoFactorChallenges, users } from "@/lib/db";
 import { planGoogleLink } from "@/lib/security/google-link";
-import { createAccountSession } from "@/lib/security/account-session";
+import { createAccountSession, sessionUserAgent } from "@/lib/security/account-session";
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { safeReturnPath, secureStringEqual } from "@/lib/security/auth-core";
+import { recordThreat } from "@/lib/security/threat-shield";
+import { recordSecurityEvent } from "@/lib/security/audit-log";
 import {
   exchangeGoogleCode,
   getAppOrigin,
@@ -90,7 +92,7 @@ async function applyGoogleLink(
   candidate: LinkCandidate,
   input: { subject: string; displayName: string },
   now: Date,
-): Promise<string> {
+): Promise<{ id: string; firstLink: boolean }> {
   const plan = planGoogleLink(
     {
       googleSub: candidate.googleSub,
@@ -113,6 +115,12 @@ async function applyGoogleLink(
   }
   if (plan.revokeAllSessions) {
     await tx.delete(accountSessions).where(eq(accountSessions.userId, candidate.id));
+    // A pending 2FA challenge is an authentication ticket minted under the
+    // account's previous (possibly attacker-controlled) state. Linking Google
+    // changes ownership, so every half-finished login goes with the sessions.
+    await tx.delete(pendingTwoFactorChallenges).where(
+      eq(pendingTwoFactorChallenges.userId, candidate.id),
+    );
   }
   const [updated] = await tx
     .update(users)
@@ -126,7 +134,7 @@ async function applyGoogleLink(
     .where(eq(users.id, candidate.id))
     .returning({ id: users.id });
   if (!updated) throw new Error("Google account update failed");
-  return updated.id;
+  return { id: updated.id, firstLink: candidate.googleSub === null };
 }
 
 const linkColumns = {
@@ -137,11 +145,17 @@ const linkColumns = {
   passwordHash: users.passwordHash,
 };
 
+type GoogleUserOutcome = {
+  userId: string;
+  /** `created` / `first-link` are audit-worthy ownership changes. */
+  outcome: "created" | "first-link" | "existing";
+};
+
 async function findOrCreateGoogleUser(input: {
   subject: string;
   email: string;
   displayName: string;
-}): Promise<string> {
+}): Promise<GoogleUserOutcome> {
   return db.transaction(async (tx) => {
     const now = new Date();
     const [existing] = await tx
@@ -151,7 +165,10 @@ async function findOrCreateGoogleUser(input: {
       .for("update")
       .limit(1);
 
-    if (existing) return applyGoogleLink(tx, existing, input, now);
+    if (existing) {
+      const linked = await applyGoogleLink(tx, existing, input, now);
+      return { userId: linked.id, outcome: linked.firstLink ? "first-link" : "existing" };
+    }
 
     const [created] = await tx
       .insert(users)
@@ -163,7 +180,7 @@ async function findOrCreateGoogleUser(input: {
       })
       .onConflictDoNothing()
       .returning({ id: users.id });
-    if (created) return created.id;
+    if (created) return { userId: created.id, outcome: "created" };
 
     // A concurrent callback may have inserted the same email first. Apply
     // the exact same S-01 linking policy to the raced row.
@@ -174,7 +191,8 @@ async function findOrCreateGoogleUser(input: {
       .for("update")
       .limit(1);
     if (!raced) throw new Error("Google account could not be linked");
-    return applyGoogleLink(tx, raced, input, now);
+    const linked = await applyGoogleLink(tx, raced, input, now);
+    return { userId: linked.id, outcome: linked.firstLink ? "first-link" : "existing" };
   });
 }
 
@@ -188,6 +206,10 @@ export async function GET(request: NextRequest) {
     cookieState.length !== 43 ||
     !secureStringEqual(returnedState, cookieState)
   ) {
+    // A state value that does not match the cookie is a forged/replayed OAuth
+    // callback, not a user mistake: record it as the tier-1 `state_tampering`
+    // signal so the actor is banned like any other certain adversary.
+    await recordThreat(request, "state_tampering", { detail: "google_callback" });
     return loginError(request, "google_failed");
   }
 
@@ -228,7 +250,10 @@ export async function GET(request: NextRequest) {
       clientSecret,
     });
 
-    const userId = await findOrCreateGoogleUser(identity);
+    const { userId, outcome } = await findOrCreateGoogleUser(identity);
+    if (outcome === "created") await recordSecurityEvent("register", userId, "google");
+    else if (outcome === "first-link") await recordSecurityEvent("google_linked", userId);
+    else await recordSecurityEvent("login_success", userId, "google");
     const returnTo = safeReturnPath(state.returnTo);
     if (await isTwoFactorEnabled(userId)) {
       await startTwoFactorChallenge(userId, "google", returnTo);
@@ -237,7 +262,7 @@ export async function GET(request: NextRequest) {
         headers: { "Cache-Control": "private, no-store, no-cache, must-revalidate", Vary: "Cookie" },
       });
     }
-    await createAccountSession(userId);
+    await createAccountSession(userId, sessionUserAgent(request));
     return NextResponse.redirect(new URL(returnTo, origin), {
       status: 303,
       headers: {

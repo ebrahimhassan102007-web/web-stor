@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { db, promoCodes, promoRedemptions } from "@/lib/db";
 import { jsonError, jsonOk, handleUnexpected } from "@/lib/http";
-import { guardMutatingRequest } from "@/lib/security/request-guard";
+import { guardMutatingRequest, noteRejectedBody } from "@/lib/security/request-guard";
 import { recordThreat } from "@/lib/security/threat-shield";
 import { clientKey, enforceRateLimit } from "@/lib/security/rate-limit";
 import { readJsonBody, JSON_BODY_STATUS } from "@/lib/security/read-json";
@@ -22,7 +22,12 @@ export async function POST(req: NextRequest) {
       return jsonError("RATE_LIMITED", 429);
     }
     const raw = await readJsonBody(req, 4096);
-    if (!raw.ok) return jsonError("INVALID_BODY", JSON_BODY_STATUS[raw.reason]);
+    if (!raw.ok) {
+      // A body carrying prototype-mutating keys is a tier-1 signal here too;
+      // without this the promo endpoint was the one mutation that ignored it.
+      await noteRejectedBody(req, raw);
+      return jsonError("INVALID_BODY", JSON_BODY_STATUS[raw.reason]);
+    }
     const parsed = payloadSchema.safeParse(raw.value);
     if (!parsed.success) return jsonError("INVALID_INPUT", 400);
     const code = normalizePromoCode(parsed.data.code);

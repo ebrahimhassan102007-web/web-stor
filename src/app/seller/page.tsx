@@ -187,6 +187,7 @@ export default async function SellerPage() {
             { label: t.nav.account, href: "/account" },
             { label: t.mp.seller.centralTitle },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         {/* Seller Central Top Bar */}

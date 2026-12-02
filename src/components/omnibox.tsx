@@ -323,7 +323,7 @@ function OmniboxInner({
         e.preventDefault();
         goHit(hit.href);
       }}
-      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs sm:text-sm ${
+      className={`suggest-row flex cursor-pointer items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs sm:text-sm ${
         isActive ? "bg-hover text-foreground" : "text-foreground/90"
       }`}
     >
@@ -516,7 +516,7 @@ function OmniboxInner({
           e.preventDefault();
           submitCatalogSearch(query, department);
         }}
-        className="mp-search-shell h-10 sm:h-11"
+        className="mp-search-shell h-9 sm:h-11"
       >
         <select
           value={department}
@@ -557,7 +557,7 @@ function OmniboxInner({
           aria-autocomplete="list"
           aria-label={t.mp.header.searchInputAria}
           placeholder={t.mp.header.searchPlaceholder}
-          className="min-w-0 flex-1 bg-transparent px-2.5 text-xs text-[#0f1111] outline-none placeholder:text-neutral-500 sm:px-3 sm:text-sm"
+          className="min-w-0 flex-1 bg-transparent px-2.5 text-xs text-[color:var(--mp-search-fg)] outline-none placeholder:text-[color:var(--mp-search-placeholder)] sm:px-3 sm:text-sm"
         />
 
         {query.length > 0 && (
@@ -569,7 +569,7 @@ function OmniboxInner({
               inlineInputRef.current?.focus();
             }}
             aria-label={t.mp.header.searchClear}
-            className="inline-flex shrink-0 items-center justify-center px-2 text-xs font-bold text-neutral-500 hover:text-neutral-900"
+            className="inline-flex shrink-0 items-center justify-center px-2 text-xs font-bold text-[color:var(--mp-search-placeholder)] hover:text-[color:var(--mp-search-fg)]"
           >
             ✕
           </button>
@@ -595,7 +595,7 @@ function OmniboxInner({
       </form>
 
       {dropdownOpen && (
-        <div className="mp-card absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden border border-edge bg-card text-foreground shadow-xl">
+        <div className="suggest-panel mp-card absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden border border-edge bg-card text-foreground shadow-xl">
           <div className="flex items-center justify-between border-b border-edge bg-raised/60 px-3 py-1.5 text-[0.68rem] font-semibold text-muted">
             <span>{t.mp.header.quickSearchHint}</span>
             <span className="hidden font-mono sm:inline">{t.omnibox.shortcut}</span>
@@ -644,7 +644,7 @@ export function Omnibox(props: {
   return (
     <Suspense
       fallback={
-        <div className="mp-search-shell h-10 items-center px-3 text-xs text-neutral-500 sm:h-11">
+        <div className="mp-search-shell h-10 items-center px-3 text-xs text-[color:var(--mp-search-placeholder)] sm:h-11">
           …
         </div>
       }

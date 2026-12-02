@@ -193,3 +193,147 @@ worth checking:
   override or a stray `NPM_CONFIG_PRODUCTION=true` cannot strip the build tooling.
 - `engines.node = "22.x"` pins the build image to the same Node major as CI.
 - `tests/vercel-deployment.test.ts` locks all of the above.
+
+---
+
+## 5. Preview deployments: `Resource provisioning failed` (open item)
+
+### Confirmed cause
+
+Every Preview deployment since the legacy Neon store was orphaned fails in about
+one second with `errorCode: BUILD_FAILED`, `errorMessage: "Resource provisioning
+failed"`. A one-second failure is returned **before** the build container runs, so
+it is provisioning of an attached resource, not the code.
+
+The project still carries the **14 `integration-store-secret` variables** minted by
+the old Neon integration (`store_Gc03p780Y1DbDm3R`, integration
+`oac_3sK3gnG06emjIEVL09jjntDD`, product `iap_SYm1SIDap0OBqOvV`). Their keys are the
+standard Neon set — `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_DATABASE`,
+`PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGSSLMODE`,
+`DATABASE_URL`* — and **each one still targets `preview` as well as `production`**.
+Because they target Preview, Vercel tries to provision that store for every Preview
+build and rejects the deployment when it cannot.
+
+\* `DATABASE_URL` (`S6njKnImFD4gPpeU`) is Production-scoped; the Preview database
+is the separate, manually managed `SZnwV4b4UMZ89Tz7`. The two must not be merged.
+
+### Why it is not fixed from this repository
+
+Those variables belong to the integration, not to the application:
+
+- their values are secret and must not be read or re-created by hand;
+- deleting one removes it from **Production** as well, which would take the live
+  database URL with it;
+- re-scoping a target is an integration operation, not an application change.
+
+It is therefore a **dashboard step**, deliberately left to the owner of the Vercel
+account. It is recorded here with the exact IDs so it takes one minute.
+
+### The step (Vercel dashboard, Preview only — leave Production untouched)
+
+1. **Project `web-stor` → Settings → Environment Variables.**
+2. Filter by **Preview**. For every variable whose *Source* is the Neon integration
+   (`integration-store-secret`), use **Edit → untick `Preview` → Save**, keeping
+   `Production` ticked. Variables already confirmed on this project:
+   `POSTGRES_HOST` `ESWmSbVRnXXoIeQJ`, `POSTGRES_PASSWORD` `Bk659ktOWTY88Dia`,
+   `PGUSER` `zisNtyK5ipM1qTuR`, `PGHOST` `rIWUbGZmfr1iT0AX`,
+   `PGDATABASE` `btdjhuFa4OnmTnEH`, `PGHOST_UNPOOLED` `FTEKkOCeVTuIzHBS`,
+   `POSTGRES_URL_NON_POOLING` `dEOtUsQaT6sGGh6i`,
+   `PGPASSWORD` `Z3PlAYOB3s4D4ScC`.
+3. Alternatively **Settings → Integrations → Neon → Manage → Uninstall/Disconnect**
+   and then re-scope the remaining variables; the Preview database is already
+   provided by `DATABASE_URL` (`SZnwV4b4UMZ89Tz7`) and needs nothing from Neon.
+4. **Project → Settings → General → Node.js Version**: set **22.x** to match
+   `engines.node` in `package.json` and CI. The dashboard currently pins `24.x`,
+   which runs the build on a different major than every test.
+5. Redeploy the branch with *Clear build cache* and confirm the deployment reaches
+   `READY` in 20–40 s.
+
+Until step 2 is done, a green Preview is impossible for any branch, no matter what
+the code does — the environment, not the repository, is what fails.
+
+## Working Preview environment (`web-stor-preview`)
+
+The Preview pipeline above is blocked by the Neon integration on project
+`web-stor`. A second, clean project now exists next to it and does not touch
+Production:
+
+| | |
+| --- | --- |
+| Project | `web-stor-preview` — `prj_qNhqJ0LkrOSvtRAAfpU43hUlpZ9C` |
+| URL | https://web-stor-preview.vercel.app |
+| Git | same repository, Production Branch `main`, Preview Branch `arena/35704321-web-stor` |
+| Database | Supabase project `biyhimmuknwumghuhjos` (`eu-west-2`), schema identical to `0000`–`0011` (253 columns, matching fingerprint), demo catalogue only — no users, no orders |
+| Integrations | none — no Neon store is attached, so nothing can fail to provision |
+| Build | `npm run build`, with `VERIFY_DEPLOYMENT=1` set so npm's `prebuild` hook runs the probe first |
+| Install | `npm ci --include=dev`, Node 22.x (`engines.node`) |
+
+`DATABASE_URL` is a Supavisor pooler URL (`aws-0-eu-west-2.pooler.supabase.com:6543`)
+with a dedicated, least-privilege login (`evora_app`, granted per-table policies so
+the row security added in `0011` does not hide the catalogue). The login must be
+written `evora_app.biyhimmuknwumghuhjos`: Supavisor reads the project ref out of the
+username and rejects a bare role with `(ENOIDENTIFIER) no tenant identifier
+provided` — an error that looks like a dead endpoint but is only a missing suffix. The pooler is the
+only endpoint reachable from a Vercel function: the direct host
+(`db.<ref>.supabase.co`) is IPv6-only and Vercel's runtime has no IPv6 egress.
+
+Every mutation is origin-checked against `APP_ORIGIN` **and** the hostnames Vercel
+reports for the deployment (`VERCEL_URL`, `VERCEL_BRANCH_URL`,
+`VERCEL_PROJECT_PRODUCTION_URL`). Vercel serves one deployment on several
+hostnames; trusting `APP_ORIGIN` alone makes sign-in, cart and checkout fail with
+a CSRF rejection whenever a reviewer opens a different one of them. Matching is
+exact, so a look-alike host is still refused.
+
+### Request-level proof (`postbuild`)
+
+`READY` proves artifacts exist, not that the server answers. Every storefront
+page is dynamic, so a database that is reachable during the build and unreachable
+at request time still deploys green and then serves `500` on every URL.
+
+`npm run build` therefore ends with `scripts/smoke-runtime.ts` (gate:
+`SMOKE_DEPLOYMENT=1`). It boots the built server in the same container with the
+same environment, then over real HTTP checks the homepage, catalogue, a product
+page, login, cart and checkout pages, `/api/health`, a catalogue query, a
+**sign-in** (a verified account is seeded with the app's own password hashing,
+then deleted), a **cart write** and **checkout**. The CSRF token and cookies are
+threaded exactly as a browser would send them. Deliberate refusals are accepted
+(`CHECKOUT_DISABLED`); an unhandled `5xx` fails the build, so a broken runtime
+can never be promoted. One compact `runtime-smoke {...}` line is printed.
+
+The Supabase project created for this work, `web-stor-preview`
+(`twtdrdogzwaptbsdenst`, `us-east-1`), is **not usable from Vercel yet**: it holds
+the same schema and seed, but Supavisor has no tenant registered for it in any
+cluster or region — every endpoint answers `XX000 Tenant or user not found`
+before a password is even checked, while a sibling project in the same
+organisation resolves normally. `npm run discover:database` reproduces this in
+one build. Until Supabase provisions that tenant, point the deployment at a
+pooler that has one. Migrations are
+**not** run by the build; they are an explicit operator step
+(`npm run db:migrate`), so a deploy can never mutate the schema.
+
+### `npm run verify:deployment`
+
+A deployment can report `READY` and still return 500 on every page: every
+storefront page is `force-dynamic`, so `next build` never opens a database
+connection, and nothing observes a bad `DATABASE_URL` until a human opens the
+URL. `scripts/verify-deployment.ts` runs the homepage's actual data path —
+`validateEnv()`, a connection check, catalogue counts, then
+`getCategoriesWithCounts()`, `getMarketplaceHomeSections()` and
+`getActivePublicPromos()` — from the deployment's own region and credentials,
+prints counts and booleans only, and exits non-zero when any of it is unhealthy.
+
+It runs from npm's `prebuild` hook, which fires before `next build` on every
+path — Vercel ignores a custom Build Command for deployments created through the
+API and always runs the framework default, so the hook is the only reliable
+place. The hook no-ops unless `VERIFY_DEPLOYMENT=1` is set, which keeps CI,
+local builds and any project that has not opted in building without a database.
+
+With the flag on, a deployment with an unreachable or empty database fails
+loudly at build time instead of serving a 500.
+`GET /api/health` answers the same question at runtime for anyone with the URL.
+
+```bash
+npm run verify:deployment                       # against $DATABASE_URL
+npm run verify:deployment -- --allow-empty-catalog
+```

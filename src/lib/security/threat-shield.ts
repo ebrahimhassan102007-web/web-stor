@@ -195,7 +195,10 @@ export async function recordThreat(
     strikes: 0,
   };
 
-  if (!throttleAllows(actor.key ?? "unknown", now.getTime())) {
+  // The throttle is per actor **and per tier**. Keying on the actor alone let
+  // tier-2 traffic (unbounded failed logins) hold the window open and suppress
+  // a later tier-1 certainty signal — including its immediate ban.
+  if (!throttleAllows(`${actor.key ?? "unknown"}:${signalTier(signal)}`, now.getTime())) {
     // The actor is already recorded/banned from the earlier hit; the response
     // the caller sends is identical either way.
     return { ...base, throttled: true };
@@ -210,7 +213,10 @@ export async function recordThreat(
       tier: signalTier(signal),
       path: requestPath(request),
       method: truncate(request.method, 8),
-      detail: truncate(options?.detail, 160) || truncate(actor.ip, 160),
+      // Never persist the raw address: `detail` is free text an operator
+      // reads, and the actor key already identifies the client for bans. The
+      // diagnostic value of an IP is not worth storing PII in a threat table.
+      detail: truncate(options?.detail, 160),
       occurredAt: now,
     });
     base.recorded = true;

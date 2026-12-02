@@ -4,6 +4,7 @@ import { jsonError, jsonOk, handleUnexpected } from "@/lib/http";
 import { guardMutatingRequest } from "@/lib/security/request-guard";
 import { readAuthJson } from "@/lib/security/auth-http";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
+import { enforceAuthRateLimit } from "@/lib/security/auth-rate-limit";
 import { sellerProductToggleSchema } from "@/lib/marketplace/seller-validation";
 import { setSellerProductActive } from "@/lib/marketplace/seller-store";
 import { requireLiveSeller, requireSellerUser } from "@/lib/marketplace/seller-http";
@@ -33,20 +34,36 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   let sellerId: string;
   let userId: string;
+  let emailForLimit: string;
   if (parsed.data.isActive) {
     const auth = await requireLiveSeller();
     if ("response" in auth) return auth.response;
     sellerId = auth.seller.id;
     userId = auth.context.user.id;
+    emailForLimit = auth.context.user.email;
   } else {
     const auth = await requireSellerUser();
     if ("response" in auth) return auth.response;
     if (!auth.context.seller) return jsonError("SELLER_NOT_REGISTERED", 403);
     sellerId = auth.context.seller.id;
     userId = auth.context.user.id;
+    emailForLimit = auth.context.user.email;
   }
 
   try {
+    // Publishing/unpublishing writes an audit row per call, so an unthrottled
+    // loop could flood `security_audit_log`. The limit is generous enough for
+    // a merchant toggling a catalogue by hand.
+    if (
+      !(await enforceAuthRateLimit(request, "seller-product-toggle", emailForLimit, {
+        windowMs: 60 * 60 * 1000,
+        ipLimit: 80,
+        emailLimit: 60,
+      }))
+    ) {
+      return jsonError("RATE_LIMITED", 429);
+    }
+
     const updated = await setSellerProductActive(db, {
       sellerId,
       productId: id,

@@ -31,6 +31,30 @@ test("production checkout fails closed before reading or mutating anything", () 
   }
 });
 
+test("a disabled checkout cannot be reopened from the request body", () => {
+  const handler = checkoutRoute.slice(checkoutRoute.indexOf("export async function POST"));
+  const record = handler.indexOf("recordDemoOrder(db");
+
+  // The wallet intent That may bypass a disabled checkout comes from the query
+  // string alone; nothing read out of the JSON body may widen it.
+  const intent = handler.slice(handler.indexOf("const walletIntent"), handler.indexOf(";", handler.indexOf("const walletIntent")));
+  assert.match(intent, /searchParams\.get\("payment"\) === "wallet"/);
+  assert.doesNotMatch(intent, /body|parsed|raw/);
+
+  // The body-derived method is re-checked against the policy, and that check
+  // happens before the order transaction can run.
+  const bodyGate = handler.indexOf('paymentMethod !== "wallet"');
+  assert.notEqual(bodyGate, -1, "a demo payment must be refused by the disabled policy");
+  assert.ok(bodyGate < record, "the payment-method gate must precede recordDemoOrder");
+
+  // A wallet intent without an account is refused, never downgraded to demo.
+  const accountGate = handler.indexOf('paymentMethod === "wallet" && !accountUser');
+  assert.notEqual(accountGate, -1);
+  assert.match(handler.slice(accountGate, accountGate + 120), /AUTH_REQUIRED/);
+  assert.ok(accountGate < record);
+  assert.doesNotMatch(handler, /paymentMethod\s*=\s*"demo"/);
+});
+
 test("demo checkout requires an explicitly safe environment (S-11)", () => {
   // Staging with NODE_ENV unset but a public https origin must fail closed.
   assert.equal(

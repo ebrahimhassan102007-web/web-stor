@@ -11,7 +11,14 @@ test("signed double-submit CSRF rejects missing, forged and mismatched values", 
   assert.equal(verifyDoubleSubmitCsrf(undefined, token, key), false);
   assert.equal(verifyDoubleSubmitCsrf(token, null, key), false);
   assert.equal(verifyDoubleSubmitCsrf(token, `${token}x`, key), false);
-  assert.equal(verifyDoubleSubmitCsrf(`${token.slice(0, -1)}0`, token, key), false);
+  // Flip the last MAC hex digit to a value it is guaranteed not to be: writing
+  // "0" unconditionally turns this into a coin flip (1-in-16 the token already
+  // ends in 0, the strings match, and the assertion fails).
+  const lastDigit = token.slice(-1);
+  assert.equal(
+    verifyDoubleSubmitCsrf(`${token.slice(0, -1)}${lastDigit === "0" ? "1" : "0"}`, token, key),
+    false,
+  );
   assert.equal(verifyDoubleSubmitCsrf(token, token, key), true);
   assert.equal(isValidCsrfToken(token, `${key}-wrong`), false);
 });

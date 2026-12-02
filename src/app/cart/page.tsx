@@ -159,6 +159,7 @@ export default function CartPage() {
             { label: t.nav.home, href: "/" },
             { label: `${t.cart.title} ${t.cart.titleAccent}` },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">

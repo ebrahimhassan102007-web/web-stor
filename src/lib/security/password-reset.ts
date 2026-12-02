@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { db, accountSessions, passwordResetTokens, users } from "@/lib/db";
+import { db, accountSessions, passwordResetTokens, pendingTwoFactorChallenges, users } from "@/lib/db";
 import { hashPasswordResetToken } from "@/lib/security/auth-core";
 import { sendPasswordResetEmail } from "@/lib/security/email";
 import type { Locale } from "@/lib/i18n/dictionary";
@@ -59,6 +59,9 @@ export async function consumePasswordReset(token: string, nextPasswordHash: stri
       .returning({ id: passwordResetTokens.id });
     if (!marked.length) throw new Error("Reset token consumption race");
     await tx.delete(accountSessions).where(eq(accountSessions.userId, reset.userId));
+    // A reset invalidates every half-finished login as well: a pending 2FA
+    // challenge was issued for the OLD password and must not mint a session.
+    await tx.delete(pendingTwoFactorChallenges).where(eq(pendingTwoFactorChallenges.userId, reset.userId));
     return reset.userId;
   });
 }

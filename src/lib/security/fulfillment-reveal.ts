@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/lib/db/schema";
 import { fulfillmentVault, orderItems, orders } from "@/lib/db/schema";
+import { parseOrderReference } from "@/lib/validation";
 
 const eligibleStatuses = ["paid", "fulfilled", "completed"] as const;
 
@@ -29,15 +30,27 @@ type CiphertextRow = {
  * Owner-scoped, one-time decryption primitive. The caller must wrap this in a
  * transaction; decryption is injected so this domain operation is testable
  * without importing the server-only database singleton.
+ *
+ * `orderReference` is the id **or** the buyer-visible order number, because
+ * both are used by the order centre and the checkout success page. Ownership
+ * (`orders.user_id = userId`) is always part of the predicate, so neither form
+ * can be used to read another buyer's delivery. An unparseable reference is a
+ * miss, never a query.
  */
 export async function revealOrderCodesInTransaction<TQueryResult extends PgQueryResultHKT>(
   tx: PgDatabase<TQueryResult, typeof schema>,
-  orderId: string,
+  orderReference: string,
   userId: string,
   decrypt: (row: CiphertextRow) => string,
 ): Promise<string[]> {
+  const reference = parseOrderReference(orderReference);
+  if (!reference) return [];
+  const ownerPredicate =
+    reference.kind === "id"
+      ? eq(orders.id, reference.value)
+      : eq(orders.orderNumber, reference.value);
   const [order] = await tx.select({ id: orders.id, status: orders.status }).from(orders)
-    .where(and(eq(orders.id, orderId), eq(orders.userId, userId))).for("update").limit(1);
+    .where(and(ownerPredicate, eq(orders.userId, userId))).for("update").limit(1);
   if (!order || !(eligibleStatuses as readonly string[]).includes(order.status)) return [];
   const itemRows = await tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, order.id));
   if (!itemRows.length) return [];

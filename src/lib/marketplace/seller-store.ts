@@ -11,7 +11,8 @@
  * No `server-only` marker and no database singleton: callers pass their
  * database/transaction, which keeps the BOLA behaviour testable on PGlite.
  */
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import {
@@ -26,7 +27,13 @@ import {
   sellerProfiles,
 } from "../db/schema";
 import type { SellerPayoutOrder } from "./payout-policy";
-import { normalizeStoreSlug, SELLER_TERMS_VERSION, type SellerApplyInput, type SellerProductInput } from "./seller-validation";
+import {
+  isReservedStoreSlug,
+  normalizeStoreSlug,
+  SELLER_TERMS_VERSION,
+  type SellerApplyInput,
+  type SellerProductInput,
+} from "./seller-validation";
 import { importVaultCodesForProduct, type VaultImportResult } from "./vault-stock";
 
 export type SellerStoreDatabase = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -47,9 +54,30 @@ export async function findSellerByUserId(
   return row;
 }
 
+/**
+ * Does another seller already use this store slug?
+ *
+ * Read-only and side-effect free so a signup route can answer "taken" before
+ * it decides anything about the account itself (see registration ordering in
+ * `/api/auth/email/register`).
+ */
+export async function findStoreSlugOwner(
+  database: SellerStoreDatabase,
+  rawSlug: string,
+): Promise<string | null> {
+  const slug = normalizeStoreSlug(rawSlug);
+  if (!slug) return null;
+  const [row] = await database
+    .select({ id: sellerProfiles.id })
+    .from(sellerProfiles)
+    .where(eq(sellerProfiles.storeSlug, slug))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 export type SellerApplicationOutcome =
   | { ok: true; seller: SellerProfileRow }
-  | { ok: false; error: "ALREADY_REGISTERED" | "SLUG_TAKEN" };
+  | { ok: false; error: "ALREADY_REGISTERED" | "SLUG_TAKEN" | "SLUG_RESERVED" };
 
 /**
  * Create a `pending` seller application for an existing (or brand-new) account.
@@ -71,6 +99,10 @@ export async function createSellerApplication(
   if (existing) return { ok: false, error: "ALREADY_REGISTERED" };
 
   const slug = normalizeStoreSlug(input.application.storeSlug);
+  // Platform-reserved names can never belong to a merchant: `/admin` is the
+  // removed admin surface, and `evora`/`platform` impersonate the marketplace
+  // itself. Enforced here (not only in the form) so no path can skip it.
+  if (isReservedStoreSlug(slug)) return { ok: false, error: "SLUG_RESERVED" };
   const [slugTaken] = await database
     .select({ id: sellerProfiles.id })
     .from(sellerProfiles)
@@ -120,6 +152,74 @@ export async function createSellerApplication(
   });
 
   return { ok: true, seller: created };
+}
+
+export type SellerApplicationRefreshOutcome =
+  | { ok: true; seller: SellerProfileRow }
+  | { ok: false; error: "SLUG_TAKEN" | "SLUG_RESERVED" | "NOT_PENDING" | "NOT_FOUND" };
+
+/**
+ * Refresh the store details of an application that is still `pending`.
+ *
+ * Used when an unverified account is re-claimed by its real owner (see
+ * `security/registration.ts`): the merchant details typed at signup must
+ * replace whatever the earlier registrant submitted, while a profile that an
+ * owner has already decided on (approved / rejected / suspended) is never
+ * rewritten from an unauthenticated request.
+ */
+export async function updatePendingSellerApplication(
+  database: SellerStoreDatabase,
+  input: {
+    sellerId: string;
+    application: SellerApplyInput;
+    now?: Date;
+  },
+): Promise<SellerApplicationRefreshOutcome> {
+  const now = input.now ?? new Date();
+  const slug = normalizeStoreSlug(input.application.storeSlug);
+  if (isReservedStoreSlug(slug)) return { ok: false, error: "SLUG_RESERVED" };
+
+  const [slugOwner] = await database
+    .select({ id: sellerProfiles.id })
+    .from(sellerProfiles)
+    .where(and(eq(sellerProfiles.storeSlug, slug), ne(sellerProfiles.id, input.sellerId)))
+    .limit(1);
+  if (slugOwner) return { ok: false, error: "SLUG_TAKEN" };
+
+  const [updated] = await database
+    .update(sellerProfiles)
+    .set({
+      storeName: input.application.storeName,
+      storeSlug: slug,
+      storeDescription: input.application.storeDescription ?? "",
+      phone: input.application.phone,
+      country: input.application.country,
+      termsAcceptedAt: now,
+      termsVersion: SELLER_TERMS_VERSION,
+      updatedAt: now,
+    })
+    .where(and(eq(sellerProfiles.id, input.sellerId), eq(sellerProfiles.status, "pending")))
+    .returning();
+  if (updated) {
+    await database.insert(sellerApplicationEvents).values({
+      sellerId: updated.id,
+      actorId: updated.userId,
+      action: "info_updated",
+      fromStatus: "pending",
+      toStatus: "pending",
+      reason: "registration re-claimed by the mailbox owner",
+      createdAt: now,
+    });
+    return { ok: true, seller: updated };
+  }
+
+  const [current] = await database
+    .select()
+    .from(sellerProfiles)
+    .where(eq(sellerProfiles.id, input.sellerId))
+    .limit(1);
+  if (!current) return { ok: false, error: "NOT_FOUND" };
+  return { ok: false, error: "NOT_PENDING" };
 }
 
 /** Products owned by one seller, newest first. */
@@ -194,7 +294,10 @@ export async function createSellerProduct(
   const base = `${normalizeStoreSlug(input.storeSlug)}-${slugify(input.listing.name)}`.slice(0, 110);
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const candidate = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    // A collision suffix is part of a public URL, so it uses the CSPRNG rather
+    // than `Math.random()`: a predictable suffix would let one merchant guess
+    // (and pre-empt) a rival's listing slug.
+    const candidate = attempt === 0 ? base : `${base}-${randomBytes(3).toString("hex")}`;
     const [created] = await database
       .insert(products)
       .values({

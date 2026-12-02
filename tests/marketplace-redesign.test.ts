@@ -33,16 +33,24 @@ test("Marketplace Redesign: Header & Main Navigation surface all required market
   for (const route of [
     "/products",
     "/offers",
-    "/products?category=subscriptions",
-    "/products?category=game-topups",
-    "/products?category=gift-cards",
-    "/products?category=software-keys",
     "/products?sort=newest",
     "/products?sort=popular",
     "/seller",
     "/support-bot",
   ]) {
     assert.ok(header.includes(`href: "${route}"`), `Header rail missing ${route}`);
+  }
+
+  // Departments are built from the live catalogue, so a rail entry can never
+  // point at a department that does not exist (the old hardcoded slugs did).
+  assert.match(header, /navCategories\.slice\(0, 6\)\.map\(/);
+  assert.match(header, /href: `\/products\?category=\$\{category\.slug\}`/);
+  for (const dead of ["subscriptions", "game-topups", "gift-cards", "software-keys"]) {
+    assert.equal(
+      header.includes(`category=${dead}`),
+      false,
+      `the rail must not link to the missing department "${dead}"`,
+    );
   }
   assert.doesNotMatch(header, /amazon\.com|Amazon Prime/i);
 });
@@ -108,4 +116,109 @@ test("Marketplace Redesign: Account Hub (10 cards), Order Center filters, Honest
   ]) {
     assert.ok(sellerWs.includes(navSection), `Seller Central missing section ${navSection}`);
   }
+});
+
+test("Marketplace Redesign: /register is a real route that reuses the auth panel", () => {
+  const registerPage = readSrc("src/app/register/page.tsx");
+  assert.match(registerPage, /initialMode="signup"/);
+  assert.match(registerPage, /AuthPanel/);
+  assert.match(registerPage, /safeReturnPath/);
+
+  // Same component, same submission path: the mode prop only selects the tab.
+  const panel = readSrc("src/components/auth-panel.tsx");
+  assert.match(panel, /initialMode\?: "signin" \| "signup"/);
+  assert.match(panel, /useState<"signin" \| "signup">\(initialMode\)/);
+  assert.ok(
+    panel.includes('"/api/auth/email/register"'),
+    "signup must still post to the existing register endpoint",
+  );
+});
+
+test("Marketplace Redesign: cards and PDP show only fields the catalogue actually has", () => {
+  const card = readSrc("src/components/product-card.tsx");
+  // No invented merchandising numbers anywhere in the card.
+  for (const forbidden of ["oldPrice", "compareAt", "discountPercent", "wasPrice"]) {
+    assert.ok(!card.includes(forbidden), `product card must not invent ${forbidden}`);
+  }
+  // Rating is rendered only behind the real-reviews guard.
+  assert.match(card, /const hasRealReviews = Number\(product\.rating\) > 0 && product\.reviewCount > 0;/);
+  // Availability is derived from stock, never guessed.
+  assert.match(card, /const inStock = product\.stock > 0;/);
+  assert.match(card, /const lowStock = product\.stock > 0 && product\.stock <= 5;/);
+
+  const pdp = readSrc("src/app/products/[slug]/page.tsx");
+  for (const forbidden of ["oldPrice", "compareAt", "discountPercent", "wasPrice"]) {
+    assert.ok(!pdp.includes(forbidden), `PDP must not invent ${forbidden}`);
+  }
+  assert.ok(pdp.includes("hasRealReviews"), "PDP rating block must stay guarded");
+});
+
+test("Marketplace Redesign: catalogue search reuses the existing q filter and honest sort labels", () => {
+  const filters = readSrc("src/components/product-filters.tsx");
+  // The search box writes the same `q` parameter the omnibox uses.
+  assert.match(filters, /name="q"/);
+  assert.match(filters, /apply\(\{ q: String\(value \?\? ""\)\.trim\(\) \}\)/);
+  // Every offered sort key must be backed by a real column.
+  for (const sort of ["newest", "popular", "rating", "price-asc", "price-desc"]) {
+    assert.ok(filters.includes(`value: "${sort}"`), `sort option ${sort} missing`);
+  }
+
+  const en = dictionaries.en as unknown as { mp: { catalog: Record<string, string> } };
+  const ar = dictionaries.ar as unknown as { mp: { catalog: Record<string, string> } };
+  // `popular` orders by review count, so the label must not claim sales volume.
+  assert.ok(!/best sell/i.test(en.mp.catalog.sortPopular!), "sort label must not claim sales data");
+  assert.ok(!/مبيع/.test(ar.mp.catalog.sortPopular!), "AR sort label must not claim sales data");
+  assert.ok(en.mp.catalog.searchInCatalog && ar.mp.catalog.searchInCatalog);
+});
+
+test("Mobile: product rails swipe on phones and become a grid from 640px", () => {
+  const rail = readSrc("src/components/ui/product-rail.tsx");
+  // One list, not two: phones scroll it, sm+ switches the same element to grid.
+  assert.match(rail, /rail-track/);
+  assert.match(rail, /snap-x snap-mandatory/);
+  assert.match(rail, /overflow-x-auto/);
+  assert.match(rail, /sm:grid/);
+  assert.match(rail, /sm:overflow-x-visible/);
+  // Two cards plus a peek — never one card per screen.
+  assert.match(rail, /w-\[45%\]/);
+  assert.match(rail, /shrink-0 snap-start/);
+
+  const home = readSrc("src/app/page.tsx");
+  assert.equal(
+    (home.match(/<ProductRail/g) ?? []).length,
+    4,
+    "homepage: every product section must use the rail",
+  );
+  // Categories scroll horizontally too, and the page never scrolls sideways:
+  // the negative margin only cancels the shell padding.
+  assert.match(home, /rail-track -mx-3 flex snap-x/);
+
+  const card = readSrc("src/components/product-card.tsx");
+  assert.match(card, /aspect-\[4\/3\][^"]*sm:aspect-\[16\/11\]/);
+  assert.match(card, /line-clamp-2/);
+});
+
+test("Mobile: header keeps one user entry point, cart and a reachable theme switch", () => {
+  const header = readSrc("src/components/header.tsx");
+
+  // Account is header-only from lg up; below that the drawer owns it.
+  assert.match(
+    header,
+    /data-testid="header-account"[\s\S]{0,220}?tap hidden[^"]*lg:inline-flex/,
+    "header account must not render below lg",
+  );
+  // Add funds is a drawer action on phones.
+  assert.match(header, /data-testid="header-add-funds"[\s\S]{0,260}?btn-primary tap hidden[^"]*sm:inline-flex/);
+  // Cart stays in the header at every size.
+  assert.match(header, /data-testid="header-cart"/);
+  // Theme toggle lives outside the 2xl-only group, so phones can reach it.
+  const toggleIndex = header.indexOf("<ThemeToggle initialTheme={initialTheme} />");
+  assert.ok(toggleIndex > 0, "theme toggle must render in the header");
+  assert.ok(
+    !header.slice(0, toggleIndex).trimEnd().endsWith("</div>") ||
+      !/hidden items-center gap-1\.5 2xl:flex[\s\S]*LanguageToggle[\s\S]*$/.test(
+        header.slice(0, toggleIndex),
+      ),
+    "theme toggle must not sit inside the 2xl-only cluster",
+  );
 });

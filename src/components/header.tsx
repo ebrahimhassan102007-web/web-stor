@@ -26,13 +26,28 @@ type SessionIdentity = {
   walletUsdCents: number | null;
 };
 
-export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {}) {
+type NavCategory = {
+  slug: string;
+  name: string;
+  nameAr?: string | null;
+  icon?: string | null;
+};
+
+export function Header({
+  initialTheme = "dark",
+  navCategories = [],
+}: {
+  initialTheme?: Theme;
+  navCategories?: NavCategory[];
+} = {}) {
   const { count } = useCart();
   const { locale, t } = useI18n();
   const infoLinks = staticPages[locale].footerLinks;
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const closingRef = useRef(false);
   const [identity, setIdentity] = useState<SessionIdentity>({
     authenticated: false,
     displayName: null,
@@ -44,11 +59,19 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
   const prevCountRef = useRef(count);
   const [countPop, setCountPop] = useState(false);
 
+  // Closing is animated to match the opening: the drawer slides out, then it
+  // unmounts and focus returns to the toggle. Nothing waits on an animation
+  // event, so a dropped frame can never leave the menu stuck open.
   const closeMenu = useCallback((returnFocus = false) => {
-    setMenuOpen(false);
-    if (returnFocus) {
-      queueMicrotask(() => toggleRef.current?.focus());
-    }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setMenuClosing(true);
+    window.setTimeout(() => {
+      closingRef.current = false;
+      setMenuClosing(false);
+      setMenuOpen(false);
+      if (returnFocus) toggleRef.current?.focus();
+    }, 180);
   }, []);
 
   useEffect(() => {
@@ -172,10 +195,12 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
   const rail = [
     { href: "/products", label: t.mp.nav.all, match: (p: string) => p === "/products" },
     { href: "/offers", label: t.mp.nav.deals, match: (p: string) => p.startsWith("/offers"), hot: true },
-    { href: "/products?category=subscriptions", label: t.mp.nav.aiSubs, match: () => false },
-    { href: "/products?category=game-topups", label: t.mp.nav.gamesTopups, match: () => false },
-    { href: "/products?category=gift-cards", label: t.mp.nav.digitalProducts, match: () => false },
-    { href: "/products?category=software-keys", label: t.mp.nav.services, match: () => false },
+    ...navCategories.slice(0, 6).map((category) => ({
+      href: `/products?category=${category.slug}`,
+      label: (locale === "ar" && category.nameAr ? category.nameAr : category.name) ?? category.slug,
+      icon: category.icon ?? undefined,
+      match: (p: string) => p.includes(`category=${category.slug}`),
+    })),
     { href: "/products?sort=newest", label: t.mp.nav.newArrivals, match: () => false },
     { href: "/products?sort=popular", label: t.mp.nav.bestSellers, match: () => false },
     { href: "/seller", label: t.mp.nav.sellOnEvora, match: (p: string) => p.startsWith("/seller"), accent: true },
@@ -187,9 +212,11 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
     { href: "/", label: t.nav.home, group: "shop" },
     { href: "/products", label: t.mp.nav.all, group: "shop" },
     { href: "/offers", label: t.mp.nav.deals, group: "shop" },
-    { href: "/products?category=subscriptions", label: t.mp.nav.aiSubs, group: "shop" },
-    { href: "/products?category=game-topups", label: t.mp.nav.gamesTopups, group: "shop" },
-    { href: "/products?category=gift-cards", label: t.mp.nav.digitalProducts, group: "shop" },
+    ...navCategories.slice(0, 3).map((category) => ({
+      href: `/products?category=${category.slug}`,
+      label: (locale === "ar" && category.nameAr ? category.nameAr : category.name) ?? category.slug,
+      group: "shop" as const,
+    })),
     { href: "/support-bot", label: t.mp.nav.support, group: "support" },
     { href: "/about", label: infoLinks.about, group: "support" },
     { href: "/faq", label: infoLinks.faq, group: "support" },
@@ -214,7 +241,8 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
           aria-hidden="true"
           data-testid="menu-overlay"
           onClick={() => closeMenu(true)}
-          className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+          data-closing={menuClosing ? "true" : undefined}
+          className="drawer-backdrop fixed inset-0 bg-black/65 backdrop-blur-xs"
         />
         <aside
           ref={drawerRef}
@@ -223,6 +251,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
           role="dialog"
           aria-modal="true"
           aria-labelledby={drawerTitleId}
+          data-closing={menuClosing ? "true" : undefined}
           className="drawer-panel fixed inset-y-0 end-0 flex h-dvh w-[min(22rem,92vw)] max-w-full flex-col border-s border-edge bg-card text-foreground shadow-2xl"
         >
           <div className="mp-header-top flex items-center justify-between gap-2 px-4 py-3.5">
@@ -234,10 +263,10 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                 {identity.displayName ? identity.displayName[0]?.toUpperCase() : "👤"}
               </span>
               <div className="min-w-0">
-                <span id={drawerTitleId} className="block truncate text-sm font-extrabold text-white">
+                <span id={drawerTitleId} className="block truncate text-sm font-extrabold text-[color:var(--mp-header-fg)]">
                   {helloLine}
                 </span>
-                <span className="block truncate text-[0.68rem] text-slate-300">
+                <span className="block truncate text-[0.68rem] text-[color:var(--mp-header-muted)]">
                   {t.mp.home.heroBadge}
                 </span>
               </div>
@@ -246,13 +275,16 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
               type="button"
               onClick={() => closeMenu(true)}
               aria-label={t.nav.menuToggle}
-              className="tap rounded-md border border-white/20 bg-white/10 px-2.5 text-sm font-bold text-white hover:bg-white/20"
+              className="tap rounded-md border border-[color:var(--mp-header-border)] bg-[color:var(--mp-header-chip)] px-2.5 text-sm font-bold text-[color:var(--mp-header-fg)] hover:bg-[color:var(--mp-header-hover)]"
             >
               ✕
             </button>
           </div>
 
-          <nav aria-label={t.nav.menuToggle} className="flex-1 overflow-y-auto overscroll-contain p-3.5">
+          <nav
+            aria-label={t.nav.menuToggle}
+            className="drawer-items flex-1 overflow-y-auto overscroll-contain p-3.5"
+          >
             <div className="mb-3.5 rounded-lg border border-edge bg-raised p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-muted">{t.walletHub.heroLabel}</span>
@@ -323,7 +355,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
       >
         {/* Tier 1 — Primary Marketplace Command Header */}
         <div className="mp-header-top">
-          <div className="shell flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-3">
+          <div className="shell flex h-12 items-center justify-between gap-1.5 sm:h-16 sm:gap-3">
             <div className="flex shrink-0 items-center gap-2.5">
               <Link
                 href="/"
@@ -333,10 +365,10 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                   E
                 </span>
                 <span className="leading-tight">
-                  <span className="block text-sm font-black tracking-tight text-white sm:text-base">
+                  <span className="block text-sm font-black tracking-tight text-[color:var(--mp-header-fg)] sm:text-base">
                     E-Vora
                   </span>
-                  <span className="hidden text-[0.62rem] font-semibold uppercase text-amber-300 sm:block">
+                  <span className="hidden text-[0.62rem] font-semibold uppercase text-[color:var(--mp-header-accent)] sm:block">
                     Marketplace
                   </span>
                 </span>
@@ -344,14 +376,14 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
 
               <Link
                 href="/policies/delivery-refunds"
-                className="hidden items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs text-slate-200 transition hover:border-white/25 xl:flex"
+                className="hidden items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs text-[color:var(--mp-header-muted)] transition hover:border-[color:var(--mp-header-border)] xl:flex"
               >
-                <span aria-hidden="true" className="text-sm text-amber-400">⚡</span>
+                <span aria-hidden="true" className="text-sm text-[color:var(--mp-header-accent)]">⚡</span>
                 <span className="leading-tight">
-                  <span className="block text-[0.65rem] text-slate-300">
+                  <span className="block text-[0.65rem] text-[color:var(--mp-header-muted)]">
                     {t.mp.header.deliverLabel}
                   </span>
-                  <span className="block font-bold text-white">{t.mp.header.deliverValue}</span>
+                  <span className="block font-bold text-[color:var(--mp-header-fg)]">{t.mp.header.deliverValue}</span>
                 </span>
               </Link>
             </div>
@@ -365,46 +397,35 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
             <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <div className="hidden items-center gap-1.5 2xl:flex">
                 <LanguageToggle />
-                <ThemeToggle initialTheme={initialTheme} />
               </div>
+              <ThemeToggle initialTheme={initialTheme} />
 
               {/* Account / Hello User */}
               <Link
                 href="/account"
                 data-testid="header-account"
                 aria-label={t.nav.account}
-                className="tap rounded-md border border-transparent px-1.5 text-white transition hover:border-white/25 hover:bg-white/5 lg:px-2.5 lg:py-1"
+                className="tap hidden rounded-md border border-transparent px-1.5 text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] lg:inline-flex lg:px-2.5 lg:py-1"
               >
                 <span className="hidden text-start leading-tight lg:block">
-                  <span className="block max-w-[8.5rem] truncate text-[0.68rem] text-slate-300">
+                  <span className="block max-w-[8.5rem] truncate text-[0.68rem] text-[color:var(--mp-header-muted)]">
                     {helloLine}
                   </span>
-                  <span className="block text-xs font-extrabold text-white">
+                  <span className="block text-xs font-extrabold text-[color:var(--mp-header-fg)]">
                     {t.mp.header.accountAndLists}
                   </span>
                 </span>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  className="h-5 w-5 lg:hidden"
-                >
-                  <circle cx="10" cy="6.75" r="3.1" />
-                  <path d="M4.2 16.5c1.1-2.8 3.2-4.1 5.8-4.1s4.7 1.3 5.8 4.1" strokeLinecap="round" />
-                </svg>
               </Link>
 
               {/* Orders Shortcut */}
               <Link
                 href="/account/orders"
-                className="hidden rounded-md border border-transparent px-2 py-1 text-start leading-tight text-white transition hover:border-white/25 hover:bg-white/5 xl:block"
+                className="hidden rounded-md border border-transparent px-2 py-1 text-start leading-tight text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] xl:block"
               >
-                <span className="block text-[0.68rem] text-slate-300">
+                <span className="block text-[0.68rem] text-[color:var(--mp-header-muted)]">
                   {t.mp.header.returnsLabel}
                 </span>
-                <span className="block text-xs font-extrabold text-white">
+                <span className="block text-xs font-extrabold text-[color:var(--mp-header-fg)]">
                   {t.mp.header.ordersBold}
                 </span>
               </Link>
@@ -415,16 +436,16 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                 data-testid="wallet-chip"
                 title={t.walletHub.heroNote}
                 aria-label={`${t.walletHub.heroLabel}: ${formattedBalance} (${demoBadgeLabel})`}
-                className="hidden min-h-10 items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-white transition hover:border-amber-400/50 hover:bg-white/10 md:inline-flex"
+                className="hidden min-h-10 items-center gap-1.5 rounded-md border border-[color:var(--mp-header-border)] bg-[color:var(--mp-header-chip)] px-2.5 py-1 text-xs text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-accent)] hover:bg-[color:var(--mp-header-hover)] md:inline-flex"
               >
                 <span className="leading-tight">
-                  <span className="flex items-center gap-1 text-[0.62rem] text-slate-300">
+                  <span className="flex items-center gap-1 text-[0.62rem] text-[color:var(--mp-header-muted)]">
                     <span>{t.mp.header.walletLabel}</span>
-                    <span className="rounded bg-amber-400/20 px-1 text-[0.58rem] font-bold text-amber-300">
+                    <span className="rounded bg-amber-400/20 px-1 text-[0.58rem] font-bold text-[color:var(--mp-header-accent)]">
                       {demoBadgeLabel}
                     </span>
                   </span>
-                  <span className="block font-extrabold tabular-nums text-white">
+                  <span className="block font-extrabold tabular-nums text-[color:var(--mp-header-fg)]">
                     {formattedBalance}
                   </span>
                 </span>
@@ -436,7 +457,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                 data-testid="header-add-funds"
                 aria-label={addFundsLabel}
                 title={t.walletHub.heroNote}
-                className="btn-primary tap shrink-0 px-2.5 py-2 text-xs sm:px-3"
+                className="btn-primary tap hidden shrink-0 px-2.5 py-2 text-xs sm:inline-flex sm:px-3"
               >
                 <span aria-hidden="true" className="text-sm font-black leading-none">+</span>
                 <span className="hidden whitespace-nowrap sm:inline">{addFundsLabel}</span>
@@ -447,7 +468,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                 href="/cart"
                 data-testid="header-cart"
                 aria-label={fill(t.nav.cartAria, { count })}
-                className="tap relative gap-1.5 rounded-md border border-transparent px-1.5 text-white transition hover:border-white/25 hover:bg-white/5 sm:px-2.5"
+                className="tap relative gap-1.5 rounded-md border border-transparent px-1.5 text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] sm:px-2.5"
               >
                 <span className="relative inline-flex items-center">
                   <svg
@@ -456,7 +477,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="1.8"
-                    className="h-5 w-5 sm:h-6 sm:w-6"
+                    className={`h-5 w-5 sm:h-6 sm:w-6 ${countPop ? "cart-icon-bump" : ""}`}
                   >
                     <path
                       d="M3 4h2.2l2.1 9.3a1.5 1.5 0 0 0 1.46 1.17h7.7a1.5 1.5 0 0 0 1.45-1.12L19.6 7H6.1"
@@ -474,7 +495,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                     {count}
                   </span>
                 </span>
-                <span className="hidden text-xs font-extrabold text-white xl:inline">
+                <span className="hidden text-xs font-extrabold text-[color:var(--mp-header-fg)] xl:inline">
                   {t.mp.header.cartLabel}
                 </span>
               </Link>
@@ -488,7 +509,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                 aria-label={t.nav.menuToggle}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-nav"
-                className="tap rounded-md border border-white/15 bg-white/5 px-2 text-white transition hover:border-white/30 hover:bg-white/10 2xl:hidden"
+                className="tap rounded-md border border-[color:var(--mp-header-border)] bg-white/5 px-2 text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] 2xl:hidden"
               >
                 <svg
                   aria-hidden="true"
@@ -509,7 +530,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
           </div>
 
           {/* Mobile & Tablet Dedicated Independent Search Row (< lg) */}
-          <div className="shell pb-2.5 lg:hidden">
+          <div className="shell pb-2 lg:hidden">
             <Omnibox />
           </div>
         </div>
@@ -521,7 +542,7 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
               <button
                 type="button"
                 onClick={() => setMenuOpen(true)}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 font-extrabold text-white transition hover:bg-white/10"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 font-extrabold text-[color:var(--mp-header-fg)] transition hover:bg-[color:var(--mp-header-hover)]"
               >
                 <span aria-hidden="true">☰</span>
                 <span>{t.mp.nav.all}</span>
@@ -538,10 +559,10 @@ export function Header({ initialTheme = "dark" }: { initialTheme?: Theme } = {})
                       "accent" in item && item.accent
                         ? "border border-amber-400/40 bg-amber-400/15 font-bold text-amber-200 hover:bg-amber-400/25"
                         : "hot" in item && item.hot
-                          ? "font-bold text-amber-300 hover:bg-white/10"
+                          ? "font-bold text-[color:var(--mp-header-accent)] hover:bg-[color:var(--mp-header-hover)]"
                           : active
-                            ? "bg-white/15 text-white"
-                            : "text-slate-200 hover:bg-white/10 hover:text-white"
+                            ? "bg-white/15 text-[color:var(--mp-header-fg)]"
+                            : "text-[color:var(--mp-header-muted)] hover:bg-[color:var(--mp-header-hover)] hover:text-[color:var(--mp-header-fg)]"
                     }`}
                   >
                     {"hot" in item && item.hot && <span aria-hidden="true">🔥</span>}

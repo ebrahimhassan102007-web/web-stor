@@ -119,7 +119,10 @@ export async function regenerateRecoveryCodes(
   });
 }
 
-export async function verifyPendingTwoFactor(proof: string): Promise<{ userId: string; returnTo: string; authMethod: "email" | "google" } | null> {
+export async function verifyPendingTwoFactor(
+  proof: string,
+  userAgent = "",
+): Promise<{ userId: string; returnTo: string; authMethod: "email" | "google" } | null> {
   const store = await cookies();
   const rawToken = store.get(TWO_FACTOR_COOKIE)?.value;
   if (!rawToken || !/^[A-Za-z0-9_-]{43}$/.test(rawToken)) return null;
@@ -141,7 +144,7 @@ export async function verifyPendingTwoFactor(proof: string): Promise<{ userId: s
     if (consumed.length !== 1) return null;
     if (isOpaqueToken(previousSessionToken)) await tx.delete(accountSessions).where(eq(accountSessions.tokenHash, hashOpaqueToken(previousSessionToken)));
     await tx.delete(accountSessions).where(and(eq(accountSessions.userId, challenge.userId), lt(accountSessions.expiresAt, now)));
-    await tx.insert(accountSessions).values({ userId: challenge.userId, tokenHash: hashOpaqueToken(sessionToken), expiresAt: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000) });
+    await tx.insert(accountSessions).values({ userId: challenge.userId, tokenHash: hashOpaqueToken(sessionToken), expiresAt: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000), userAgent: userAgent.slice(0, 256) });
     return { userId: challenge.userId, returnTo: challenge.returnTo, authMethod: challenge.authMethod as "email" | "google" };
   });
   if (!result) return null;

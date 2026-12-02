@@ -23,8 +23,8 @@ import {
 const run = promisify(execFile);
 const root = process.cwd();
 
-const LOCAL_TEST_URL = "postgres://webstor:secret@localhost:5432/webstor_test";
-const REMOTE_TEST_URL = "postgres://webstor:secret@db.example.com:5432/webstor_test";
+const LOCAL_TEST_URL = "postgres://evora:secret@localhost:5432/evora_test";
+const REMOTE_TEST_URL = "postgres://evora:secret@db.example.com:5432/evora_test";
 
 /* ---------------------------- Loopback detection ------------------------- */
 
@@ -58,9 +58,9 @@ test("loopback detection accepts only this-machine hosts", () => {
 
 test("the test database suffix is strict", () => {
   assert.equal(TEST_DATABASE_NAME_SUFFIX, "_test");
-  assert.equal(hasTestDatabaseSuffix("webstor_test"), true);
-  assert.equal(hasTestDatabaseSuffix("WEBSTOR_TEST"), true);
-  for (const name of ["webstor", "test", "mytest", "test_webstor", "webstor_test2", "_test_backup", "_test"]) {
+  assert.equal(hasTestDatabaseSuffix("evora_test"), true);
+  assert.equal(hasTestDatabaseSuffix("EVORA_TEST"), true);
+  for (const name of ["evora", "test", "mytest", "test_evora", "evora_test2", "_test_backup", "_test"]) {
     assert.equal(hasTestDatabaseSuffix(name), false, name);
   }
 });
@@ -72,14 +72,14 @@ test("a local *_test database is allowed by default", () => {
   assert.equal(resolution.allowed, true);
   if (!resolution.allowed) return;
   assert.equal(resolution.remote, false);
-  assert.equal(resolution.databaseName, "webstor_test");
-  assert.equal(resolution.label, "localhost:5432/webstor_test");
+  assert.equal(resolution.databaseName, "evora_test");
+  assert.equal(resolution.label, "localhost:5432/evora_test");
 });
 
 test("loopback IP targets are allowed by default", () => {
   for (const url of [
-    "postgres://webstor:secret@127.0.0.1:5432/webstor_test",
-    "postgresql://webstor:secret@[::1]:5432/webstor_test",
+    "postgres://evora:secret@127.0.0.1:5432/evora_test",
+    "postgresql://evora:secret@[::1]:5432/evora_test",
   ]) {
     const resolution = resolveTestDatabaseTarget({ TEST_DATABASE_URL: url });
     assert.equal(resolution.allowed, true, url);
@@ -99,7 +99,7 @@ test("remote rejection never leaks credentials or the full connection URL", () =
   const resolution = resolveTestDatabaseTarget({ TEST_DATABASE_URL: REMOTE_TEST_URL });
   assert.equal(resolution.allowed, false);
   if (resolution.allowed) return;
-  for (const secret of ["webstor:secret", "secret", "postgres://", "postgresql://"]) {
+  for (const secret of ["evora:secret", "secret", "postgres://", "postgresql://"]) {
     assert.equal(
       resolution.reason.includes(secret),
       false,
@@ -107,7 +107,7 @@ test("remote rejection never leaks credentials or the full connection URL", () =
     );
   }
   // The credential-free host:port/database label is fine.
-  assert.match(resolution.reason, /db\.example\.com:5432\/webstor_test/);
+  assert.match(resolution.reason, /db\.example\.com:5432\/evora_test/);
 
   assert.throws(
     () => assertTestDatabaseTarget({ TEST_DATABASE_URL: REMOTE_TEST_URL }),
@@ -130,8 +130,8 @@ test("an opted-in disposable remote test database is handled as designed", () =>
   assert.equal(resolution.allowed, true);
   if (!resolution.allowed) return;
   assert.equal(resolution.remote, true, "the target must be flagged as remote");
-  assert.equal(resolution.databaseName, "webstor_test");
-  assert.equal(resolution.label, "db.example.com:5432/webstor_test");
+  assert.equal(resolution.databaseName, "evora_test");
+  assert.equal(resolution.label, "db.example.com:5432/evora_test");
   assert.equal(assertTestDatabaseTarget({
     TEST_DATABASE_URL: REMOTE_TEST_URL,
     [REMOTE_TEST_DATABASE_OPT_IN]: REMOTE_TEST_DATABASE_OPT_IN_VALUE,
@@ -140,9 +140,9 @@ test("an opted-in disposable remote test database is handled as designed", () =>
 
 test("the opt-in does not bypass the strict test-name requirement", () => {
   for (const url of [
-    "postgres://webstor:secret@db.example.com:5432/webstor",
-    "postgres://webstor:secret@db.example.com:5432/webstor_prod",
-    "postgres://webstor:secret@db.example.com:5432/stagingtest",
+    "postgres://evora:secret@db.example.com:5432/evora",
+    "postgres://evora:secret@db.example.com:5432/evora_prod",
+    "postgres://evora:secret@db.example.com:5432/stagingtest",
   ]) {
     const resolution = resolveTestDatabaseTarget({
       TEST_DATABASE_URL: url,
@@ -207,22 +207,22 @@ test("a missing or malformed TEST_DATABASE_URL cannot enable destructive tests",
   if (!malformed.allowed) assert.equal(malformed.kind, "invalid");
 
   const mysql = resolveTestDatabaseTarget({
-    TEST_DATABASE_URL: "mysql://webstor:secret@localhost:3306/webstor_test",
+    TEST_DATABASE_URL: "mysql://evora:secret@localhost:3306/evora_test",
   });
   assert.equal(mysql.allowed, false);
   if (!mysql.allowed) assert.equal(mysql.kind, "invalid");
 
   const noName = resolveTestDatabaseTarget({
-    TEST_DATABASE_URL: "postgres://webstor:secret@localhost:5432/",
+    TEST_DATABASE_URL: "postgres://evora:secret@localhost:5432/",
   });
   assert.equal(noName.allowed, false);
   if (!noName.allowed) assert.equal(noName.kind, "invalid");
 });
 
 test("a local database without the strict suffix is refused before connecting", () => {
-  for (const name of ["webstor", "webstor_dev", "webstor_prod"]) {
+  for (const name of ["evora", "evora_dev", "evora_prod"]) {
     const resolution = resolveTestDatabaseTarget({
-      TEST_DATABASE_URL: `postgres://webstor:secret@localhost:5432/${name}`,
+      TEST_DATABASE_URL: `postgres://evora:secret@localhost:5432/${name}`,
     });
     assert.equal(resolution.allowed, false, name);
     if (resolution.allowed) return;
@@ -244,72 +244,72 @@ const OVERRIDE_CASES: ReadonlyArray<{
   why: string;
 }> = [
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?host=db.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?host=db.example.com",
     kind: "ambiguous",
     why: "authority says localhost, ?host= says remote",
   },
   {
-    url: "postgres://db.example.com:5432/webstor_test?host=localhost",
+    url: "postgres://db.example.com:5432/evora_test?host=localhost",
     kind: "ambiguous",
     why: "authority says remote, ?host= says localhost",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?host=localhost&host=db.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?host=localhost&host=db.example.com",
     kind: "ambiguous",
     why: "repeated host parameters (pg uses the last one)",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?host=db.example.com&host=localhost",
+    url: "postgres://user:pass@localhost:5432/evora_test?host=db.example.com&host=localhost",
     kind: "ambiguous",
     why: "repeated host parameters in the other order",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?host=localhost%2Cdb.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?host=localhost%2Cdb.example.com",
     kind: "ambiguous",
     why: "comma-separated host list",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?host[]=db.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?host[]=db.example.com",
     kind: "ambiguous",
     why: "host[] array form",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?hostaddr=db.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?hostaddr=db.example.com",
     kind: "ambiguous",
     why: "hostaddr alias",
   },
   {
-    url: "postgres://user:pass@localhost:5432/webstor_test?HOST=db.example.com",
+    url: "postgres://user:pass@localhost:5432/evora_test?HOST=db.example.com",
     kind: "ambiguous",
     why: "case-variant host key",
   },
   {
-    url: "postgres:///webstor_test",
+    url: "postgres:///evora_test",
     kind: "ambiguous",
     why: "no host at all (pg falls back to PGHOST/localhost)",
   },
   {
-    url: "postgres://%2Fvar%2Frun%2Fpostgresql/webstor_test",
+    url: "postgres://%2Fvar%2Frun%2Fpostgresql/evora_test",
     kind: "ambiguous",
     why: "percent-encoded socket in the authority",
   },
   {
-    url: "postgres://localhost:5432/webstor_test?host=localhost",
+    url: "postgres://localhost:5432/evora_test?host=localhost",
     kind: "allowed",
     why: "authority and ?host= agree",
   },
   {
-    url: "postgres:///webstor_test?host=localhost",
+    url: "postgres:///evora_test?host=localhost",
     kind: "allowed",
     why: "explicit local query host with an empty authority",
   },
   {
-    url: "postgres:///webstor_test?host=127.0.0.1",
+    url: "postgres:///evora_test?host=127.0.0.1",
     kind: "allowed",
     why: "explicit loopback query host",
   },
   {
-    url: "postgres:///webstor_test?host=%2Fvar%2Frun%2Fpostgresql",
+    url: "postgres:///evora_test?host=%2Fvar%2Frun%2Fpostgresql",
     kind: "allowed",
     why: "explicit local unix socket path",
   },
@@ -334,7 +334,7 @@ test("host-parameter overrides are classified by the effective target", () => {
 test("a localhost authority plus a remote ?host= is rejected by default", () => {
   const resolution = resolveTestDatabaseTarget({
     TEST_DATABASE_URL:
-      "postgres://user:pass@localhost:5432/webstor_test?host=db.example.com",
+      "postgres://user:pass@localhost:5432/evora_test?host=db.example.com",
   });
   assert.equal(resolution.allowed, false);
   if (resolution.allowed) return;
@@ -343,13 +343,13 @@ test("a localhost authority plus a remote ?host= is rejected by default", () => 
 
   // The bypass this fixes: URL.hostname says localhost while pg connects to
   // the query host, which used to be classified as a local target.
-  const url = "postgres://user:pass@localhost:5432/webstor_test?host=db.example.com";
+  const url = "postgres://user:pass@localhost:5432/evora_test?host=db.example.com";
   assert.equal(new URL(url).hostname, "localhost");
   assert.equal(parseConnectionString(url).host, "db.example.com");
 });
 
 test("an empty authority with a remote ?host= is rejected by default", () => {
-  const url = "postgres:///webstor_test?host=db.example.com";
+  const url = "postgres:///evora_test?host=db.example.com";
   assert.equal(new URL(url).hostname, "");
   assert.equal(parseConnectionString(url).host, "db.example.com");
 
@@ -361,7 +361,7 @@ test("an empty authority with a remote ?host= is rejected by default", () => {
 });
 
 test("a remote effective host given via ?host= needs the explicit opt-in", () => {
-  const url = "postgres:///webstor_test?host=db.example.com";
+  const url = "postgres:///evora_test?host=db.example.com";
 
   const withoutOptIn = resolveTestDatabaseTarget({ TEST_DATABASE_URL: url });
   assert.equal(withoutOptIn.allowed, false);
@@ -375,11 +375,11 @@ test("a remote effective host given via ?host= needs the explicit opt-in", () =>
   assert.equal(withOptIn.remote, true);
   assert.equal(withOptIn.host, "db.example.com");
   assert.equal(withOptIn.hostSource, "query");
-  assert.equal(withOptIn.label, "db.example.com:5432/webstor_test");
+  assert.equal(withOptIn.label, "db.example.com:5432/evora_test");
 
   // The opt-in never bypasses the strict database-name rule.
   const wrongName = resolveTestDatabaseTarget({
-    TEST_DATABASE_URL: "postgres:///webstor_prod?host=db.example.com",
+    TEST_DATABASE_URL: "postgres:///evora_prod?host=db.example.com",
     [REMOTE_TEST_DATABASE_OPT_IN]: REMOTE_TEST_DATABASE_OPT_IN_VALUE,
   });
   assert.equal(wrongName.allowed, false);
@@ -388,10 +388,10 @@ test("a remote effective host given via ?host= needs the explicit opt-in", () =>
 
 test("local wording in ?host= cannot smuggle a remote target past the policy", () => {
   for (const url of [
-    "postgres:///webstor_test?host=db.example.com&host=localhost",
-    "postgres:///webstor_test?host=localhost&host=db.example.com",
-    "postgres:///webstor_test?host=localhost%2Cdb.example.com",
-    "postgres:///webstor_test?host=localhost.",
+    "postgres:///evora_test?host=db.example.com&host=localhost",
+    "postgres:///evora_test?host=localhost&host=db.example.com",
+    "postgres:///evora_test?host=localhost%2Cdb.example.com",
+    "postgres:///evora_test?host=localhost.",
   ]) {
     const resolution = resolveTestDatabaseTarget({ TEST_DATABASE_URL: url });
     if (url.endsWith("host=localhost.")) {
@@ -429,20 +429,20 @@ test("the effective host always matches what pg-connection-string resolves", () 
 });
 
 test("the driver really does let ?host= win, which is why conflicts are refused", () => {
-  const conflict = "postgres://user:pass@localhost:5432/webstor_test?host=db.example.com";
+  const conflict = "postgres://user:pass@localhost:5432/evora_test?host=db.example.com";
   assert.equal(parseConnectionString(conflict).host, "db.example.com");
 
   const repeated =
-    "postgres://user:pass@localhost:5432/webstor_test?host=localhost&host=db.example.com";
+    "postgres://user:pass@localhost:5432/evora_test?host=localhost&host=db.example.com";
   assert.equal(parseConnectionString(repeated).host, "db.example.com");
 
-  const emptyAuthority = "postgres:///webstor_test?host=db.example.com";
+  const emptyAuthority = "postgres:///evora_test?host=db.example.com";
   assert.equal(parseConnectionString(emptyAuthority).host, "db.example.com");
 
   // …and that an empty host falls back to PGHOST, so it is refused.
-  assert.equal(new URL("postgres:///webstor_test").hostname, "");
+  assert.equal(new URL("postgres:///evora_test").hostname, "");
   const noHost = resolveTestDatabaseTarget({
-    TEST_DATABASE_URL: "postgres:///webstor_test",
+    TEST_DATABASE_URL: "postgres:///evora_test",
   });
   assert.equal(noHost.allowed, false);
 });
@@ -452,7 +452,7 @@ test("resolveEffectiveConnectionHost reports the source and refuses junk", () =>
   assert.deepEqual(local, { ok: true, host: "localhost", source: "authority" });
 
   const socket = resolveEffectiveConnectionHost(
-    new URL("postgres:///webstor_test?host=%2Fvar%2Frun%2Fpostgresql"),
+    new URL("postgres:///evora_test?host=%2Fvar%2Frun%2Fpostgresql"),
   );
   assert.deepEqual(socket, {
     ok: true,
@@ -462,11 +462,11 @@ test("resolveEffectiveConnectionHost reports the source and refuses junk", () =>
   if (socket.ok) assert.equal(isUnixSocketHost(socket.host), true);
 
   for (const url of [
-    "postgres:///webstor_test",
-    "postgres://localhost/webstor_test?host=a&host=b",
-    "postgres://localhost/webstor_test?host=a,b",
-    "postgres://localhost/webstor_test?hostaddr=a",
-    "postgres://localhost/webstor_test?host[]=a",
+    "postgres:///evora_test",
+    "postgres://localhost/evora_test?host=a&host=b",
+    "postgres://localhost/evora_test?host=a,b",
+    "postgres://localhost/evora_test?hostaddr=a",
+    "postgres://localhost/evora_test?host[]=a",
   ]) {
     const resolution = resolveEffectiveConnectionHost(new URL(url));
     assert.equal(resolution.ok, false, url);
@@ -475,8 +475,8 @@ test("resolveEffectiveConnectionHost reports the source and refuses junk", () =>
 
 test("every host-override rejection stays credential-free", () => {
   const secretUrls = OVERRIDE_CASES.map((testCase) => testCase.url).concat([
-    "postgres://leakuser:leakpassword@localhost:5432/webstor_test?host=db.example.com",
-    "postgres://leakuser:leakpassword@/webstor_test?host=db.example.com",
+    "postgres://leakuser:leakpassword@localhost:5432/evora_test?host=db.example.com",
+    "postgres://leakuser:leakpassword@/evora_test?host=db.example.com",
   ]);
 
   for (const url of secretUrls) {
@@ -534,16 +534,16 @@ test("no socket is opened while an unsafe URL is rejected (network tripwire)", a
   }
 
   for (const url of [
-    "postgres://leakuser:leakpassword@localhost:5432/webstor_test?host=db.example.com",
-    "postgres:///webstor_test?host=db.example.com",
-    "postgres:///webstor_test?host=a&host=b",
-    "postgres://db.example.com:5432/webstor_prod",
+    "postgres://leakuser:leakpassword@localhost:5432/evora_test?host=db.example.com",
+    "postgres:///evora_test?host=db.example.com",
+    "postgres:///evora_test?host=a&host=b",
+    "postgres://db.example.com:5432/evora_prod",
     // whitespace-padded hosts and malformed 127/8 literals must also be
     // refused without a socket ever being opened.
-    "postgres:///webstor_test?host=%20localhost%20",
-    "postgres:///webstor_test?host=%20%2Fvar%2Frun%2Fpostgresql%20",
-    "postgres://leakuser:leakpassword@127.999.999.999:5432/webstor_test",
-    "postgres:///webstor_test?host=%20db.example.com%20",
+    "postgres:///evora_test?host=%20localhost%20",
+    "postgres:///evora_test?host=%20%2Fvar%2Frun%2Fpostgresql%20",
+    "postgres://leakuser:leakpassword@127.999.999.999:5432/evora_test",
+    "postgres:///evora_test?host=%20db.example.com%20",
   ]) {
     const { stdout, stderr } = await probeUrl(url);
     assert.equal(stderr.includes("NETWORK_ATTEMPT"), false, `${url} opened a connection`);
@@ -588,31 +588,31 @@ test("the driver keeps whitespace in ?host= values, which is why padded hosts ar
   // trimming it away in the guard would classify a different target than the
   // one the driver actually uses.
   for (const url of [
-    "postgres:///webstor_test?host=%20localhost%20",
-    "postgres:///webstor_test?host=localhost%20",
-    "postgres:///webstor_test?host=%09localhost",
-    "postgres:///webstor_test?host=%20%2Fvar%2Frun%2Fpostgresql%20",
+    "postgres:///evora_test?host=%20localhost%20",
+    "postgres:///evora_test?host=localhost%20",
+    "postgres:///evora_test?host=%09localhost",
+    "postgres:///evora_test?host=%20%2Fvar%2Frun%2Fpostgresql%20",
   ]) {
     const driverHost = parseConnectionString(url).host ?? "";
     assert.notEqual(driverHost, driverHost.trim(), `${url} must keep the padding`);
   }
 
   assert.equal(
-    parseConnectionString("postgres:///webstor_test?host=%20localhost%20").host,
+    parseConnectionString("postgres:///evora_test?host=%20localhost%20").host,
     " localhost ",
   );
 });
 
 test("whitespace-padded host values are never accepted as local", () => {
   const padded = [
-    "postgres:///webstor_test?host=%20localhost%20",
-    "postgres:///webstor_test?host=localhost%20",
-    "postgres:///webstor_test?host=%20localhost",
-    "postgres:///webstor_test?host=%09localhost",
-    "postgres:///webstor_test?host=%0A127.0.0.1",
-    "postgres:///webstor_test?host=127.0.0.1%20",
-    "postgres://localhost:5432/webstor_test?host=%20localhost%20",
-    "postgres:///webstor_test?host=local%20host",
+    "postgres:///evora_test?host=%20localhost%20",
+    "postgres:///evora_test?host=localhost%20",
+    "postgres:///evora_test?host=%20localhost",
+    "postgres:///evora_test?host=%09localhost",
+    "postgres:///evora_test?host=%0A127.0.0.1",
+    "postgres:///evora_test?host=127.0.0.1%20",
+    "postgres://localhost:5432/evora_test?host=%20localhost%20",
+    "postgres:///evora_test?host=local%20host",
   ];
 
   for (const url of padded) {
@@ -639,7 +639,7 @@ test("whitespace-padded host values are never accepted as local", () => {
 });
 
 test("a whitespace-prefixed unix socket path is not treated as a local socket", () => {
-  const url = "postgres:///webstor_test?host=%20%2Fvar%2Frun%2Fpostgresql%20";
+  const url = "postgres:///evora_test?host=%20%2Fvar%2Frun%2Fpostgresql%20";
   assert.equal(parseConnectionString(url).host, " /var/run/postgresql ");
 
   const resolution = resolveTestDatabaseTarget({ TEST_DATABASE_URL: url });
@@ -649,7 +649,7 @@ test("a whitespace-prefixed unix socket path is not treated as a local socket", 
 
   // The unpadded socket path is still accepted as a local target.
   const plain = resolveTestDatabaseTarget({
-    TEST_DATABASE_URL: "postgres:///webstor_test?host=%2Fvar%2Frun%2Fpostgresql",
+    TEST_DATABASE_URL: "postgres:///evora_test?host=%2Fvar%2Frun%2Fpostgresql",
   });
   assert.equal(plain.allowed, true);
   if (!plain.allowed) return;
@@ -685,7 +685,7 @@ test("malformed 127/8 literals are not loopback", () => {
 
 test("malformed 127/8 URLs are refused by the default local-only policy", () => {
   for (const host of ["127.999.999.999", "127.256.0.1", "127.0.0.999"]) {
-    const url = `postgres://webstor:secret@${host}:5432/webstor_test`;
+    const url = `postgres://evora:secret@${host}:5432/evora_test`;
     const resolution = resolveTestDatabaseTarget({ TEST_DATABASE_URL: url });
     assert.equal(resolution.allowed, false, url);
     if (resolution.allowed) return;
@@ -701,7 +701,7 @@ test("malformed 127/8 URLs are refused by the default local-only policy", () => 
     if (optedIn.allowed) assert.equal(optedIn.remote, true, url);
 
     const wrongName = resolveTestDatabaseTarget({
-      TEST_DATABASE_URL: `postgres://webstor:secret@${host}:5432/webstor_prod`,
+      TEST_DATABASE_URL: `postgres://evora:secret@${host}:5432/evora_prod`,
       [REMOTE_TEST_DATABASE_OPT_IN]: REMOTE_TEST_DATABASE_OPT_IN_VALUE,
     });
     assert.equal(wrongName.allowed, false, url);
@@ -711,14 +711,14 @@ test("malformed 127/8 URLs are refused by the default local-only policy", () => 
 
 test("valid loopback addresses and the CI connection string still pass", () => {
   const accepted = [
-    "postgres://webstor:webstor@localhost:5432/webstor_test",
-    "postgres://webstor:webstor@127.0.0.1:5432/webstor_test",
-    "postgres://webstor:webstor@127.1.2.3:5432/webstor_test",
-    "postgres://webstor:webstor@127.255.255.255:5432/webstor_test",
-    "postgres://webstor:webstor@[::1]:5432/webstor_test",
-    "postgres://webstor:webstor@LOCALHOST.:5432/webstor_test",
-    "postgres:///webstor_test?host=127.0.0.1",
-    "postgres:///webstor_test?host=::ffff:127.0.0.1",
+    "postgres://evora:evora@localhost:5432/evora_test",
+    "postgres://evora:evora@127.0.0.1:5432/evora_test",
+    "postgres://evora:evora@127.1.2.3:5432/evora_test",
+    "postgres://evora:evora@127.255.255.255:5432/evora_test",
+    "postgres://evora:evora@[::1]:5432/evora_test",
+    "postgres://evora:evora@LOCALHOST.:5432/evora_test",
+    "postgres:///evora_test?host=127.0.0.1",
+    "postgres:///evora_test?host=::ffff:127.0.0.1",
   ];
 
   for (const url of accepted) {
@@ -745,9 +745,9 @@ test("every accepted target is exactly what the driver resolves, with no padding
   const accepted = OVERRIDE_CASES.filter((c) => c.kind === "allowed").map((c) => c.url)
     .concat([
       LOCAL_TEST_URL,
-      "postgres://webstor:webstor@127.0.0.1:5432/webstor_test",
-      "postgres://webstor:webstor@[::1]:5432/webstor_test",
-      "postgres:///webstor_test?host=%2Fvar%2Frun%2Fpostgresql",
+      "postgres://evora:evora@127.0.0.1:5432/evora_test",
+      "postgres://evora:evora@[::1]:5432/evora_test",
+      "postgres:///evora_test?host=%2Fvar%2Frun%2Fpostgresql",
     ]);
 
   for (const url of accepted) {

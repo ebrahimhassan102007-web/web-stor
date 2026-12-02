@@ -9,6 +9,7 @@ import {
 import { formatCents } from "@/lib/money";
 import { AddToCart } from "@/components/add-to-cart";
 import { ProductCard } from "@/components/product-card";
+import { ProductRail } from "@/components/ui/product-rail";
 import { Stars } from "@/components/stars";
 import { RecentlyViewedShelf, TrackProductView } from "@/components/shopper-lists";
 import {
@@ -21,6 +22,9 @@ import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 
 export const dynamic = "force-dynamic";
+
+/** Staged entrance for the product page: gallery → details → buy box. */
+const pdpStep = (step: number) => ({ "--step": step }) as React.CSSProperties;
 
 export async function generateMetadata({
   params,
@@ -74,7 +78,7 @@ export default async function ProductDetailPage({
           : t.mp.card.reqInstant;
 
   return (
-    <div className="shell py-5 sm:py-7 space-y-10">
+    <div className="shell py-3 sm:py-7 space-y-6 sm:space-y-10">
       <TrackProductView
         item={{
           id: product.id,
@@ -100,6 +104,7 @@ export default async function ProductDetailPage({
             { label: localizedCategory, href: `/products?category=${categorySlug}` },
             { label: locName(product, locale) },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         {/* ============================================================== */}
@@ -107,15 +112,15 @@ export default async function ProductDetailPage({
         {/* ============================================================== */}
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           {/* COLUMN 1 (Start): Product Visual / Gallery */}
-          <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-3">
+          <div className="hero-step lg:col-span-4 lg:sticky lg:top-28 space-y-3" style={pdpStep(0)}>
             <div className="mp-card overflow-hidden">
-              <div className="product-art relative aspect-square w-full">
+              <div className="product-art relative aspect-[4/3] w-full sm:aspect-square">
                 {artwork ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={artwork}
                     alt={locName(product, locale)}
-                    className="h-full w-full object-cover"
+                    className="media-fade h-full w-full object-cover"
                   />
                 ) : (
                   <span className="product-art-mark text-6xl sm:text-7xl" aria-hidden="true">
@@ -130,7 +135,7 @@ export default async function ProductDetailPage({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge bg-raised/50 px-3.5 py-2.5 text-xs text-muted">
                 <span>⚡ {deliveryRequirementLabel}</span>
-                <span className="font-mono text-[0.68rem]">{product.slug}</span>
+                <span className="hidden font-mono text-[0.68rem] sm:inline">{product.slug}</span>
               </div>
             </div>
 
@@ -152,7 +157,7 @@ export default async function ProductDetailPage({
           </div>
 
           {/* COLUMN 2 (Center): Title, Rating, Description, Highlights, Specs */}
-          <div className="min-w-0 lg:col-span-5 space-y-4">
+          <div className="hero-step min-w-0 lg:col-span-5 space-y-4" style={pdpStep(1)}>
             <div className="border-b border-edge pb-4">
               <Link
                 href={`/products?category=${categorySlug}`}
@@ -182,23 +187,21 @@ export default async function ProductDetailPage({
               </div>
             </div>
 
-            {/* Center Price & Stock Snapshot */}
-            <div className="border-b border-edge pb-4">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <span className="text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
-                  {formatCents(product.priceCents, locale)}
+            {/* Price + availability, stated once here so mobile readers see it
+                before the buy box (which sits after the description below). */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge pb-4">
+              <span className="text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
+                {formatCents(product.priceCents, locale)}
+              </span>
+              {inStock ? (
+                <span className="badge-green">
+                  {lowStock
+                    ? fill(t.mp.card.lowStockCount, { count: product.stock })
+                    : fill(t.product.codesAvailable, { count: product.stock })}
                 </span>
-                {inStock ? (
-                  <span className="badge-green">
-                    {lowStock
-                      ? fill(t.mp.card.lowStockCount, { count: product.stock })
-                      : fill(t.product.codesAvailable, { count: product.stock })}
-                  </span>
-                ) : (
-                  <span className="badge-neutral">{t.mp.card.previewUnavailable}</span>
-                )}
-              </div>
-              <p className="mt-1.5 text-xs text-muted">{t.mp.cart.serverPriceNote}</p>
+              ) : (
+                <span className="badge-neutral">{t.mp.card.previewUnavailable}</span>
+              )}
             </div>
 
             {/* Product Description */}
@@ -232,7 +235,7 @@ export default async function ProductDetailPage({
           </div>
 
           {/* COLUMN 3 (End): Sticky Amazon-Style Buy Box */}
-          <aside className="mp-card lg:sticky lg:top-28 lg:col-span-3 p-4 sm:p-5 space-y-4">
+          <aside className="enter-pop mp-card lg:sticky lg:top-28 lg:col-span-3 p-4 sm:p-5 space-y-4" style={pdpStep(2)}>
             <div>
               <p className="text-2xl font-black tracking-tight tabular-nums">
                 {formatCents(product.priceCents, locale)}
@@ -261,6 +264,9 @@ export default async function ProductDetailPage({
               inputType={product.inputType}
               showBuyNow
             />
+            <p className="text-[0.7rem] leading-relaxed text-muted">
+              {t.mp.cart.serverPriceNote}
+            </p>
 
             {/* Buy Box Merchant & Policy Metadata */}
             <dl className="space-y-2 border-t border-edge pt-3.5 text-xs">
@@ -307,8 +313,9 @@ export default async function ProductDetailPage({
             subtitle={t.mp.pdp.frequentlySub}
             isRtl={isAr}
           />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {complementary.map(({ product: comp, categoryName: cn, categoryNameAr: cna }) => (
+          <ProductRail
+            label={t.mp.pdp.frequentlyTogether}
+            items={complementary.map(({ product: comp, categoryName: cn, categoryNameAr: cna }) => (
               <ProductCard
                 key={comp.id}
                 product={comp}
@@ -316,7 +323,7 @@ export default async function ProductDetailPage({
                 categoryNameAr={cna}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 
@@ -330,8 +337,10 @@ export default async function ProductDetailPage({
           </h2>
           <dl className="divide-y divide-edge text-xs sm:text-sm">
             <div className="grid grid-cols-3 gap-2 py-2.5">
-              <dt className="font-semibold text-muted">{t.mp.pdp.specSku}</dt>
-              <dd className="col-span-2 font-mono">{product.slug}</dd>
+              <dt className="font-semibold text-muted">{t.mp.pdp.soldBy}</dt>
+              <dd className="col-span-2">
+                {product.sellerId ? t.card.verifiedSeller : t.card.officialStore}
+              </dd>
             </div>
             <div className="grid grid-cols-3 gap-2 py-2.5">
               <dt className="font-semibold text-muted">{t.mp.catalog.department}</dt>
@@ -400,8 +409,9 @@ export default async function ProductDetailPage({
             actionLabel={t.home.viewAll}
             isRtl={isAr}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-            {related.map((p) => (
+          <ProductRail
+            label={fill(t.product.moreIn, { category: localizedCategory })}
+            items={related.map((p) => (
               <ProductCard
                 key={p.id}
                 product={p}
@@ -409,7 +419,7 @@ export default async function ProductDetailPage({
                 categoryNameAr={categoryNameAr}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 

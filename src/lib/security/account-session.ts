@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { db, accountSessions, users } from "@/lib/db";
+import { db, accountSessions, pendingTwoFactorChallenges, users } from "@/lib/db";
 import { isSessionLive } from "@/lib/security/account-session-policy";
 import {
   createOpaqueSessionToken,
@@ -10,6 +10,18 @@ import {
 } from "@/lib/security/auth-core";
 
 export const ACCOUNT_SESSION_COOKIE = "evora_account_session";
+
+/**
+ * Truncated user-agent for the session list (S-09).
+ *
+ * Without it every row in "your active sessions" reads as an empty string, so
+ * a victim cannot tell an attacker's browser from their own. The value is a
+ * label, never an identifier: it is bounded and stripped of control bytes.
+ */
+export function sessionUserAgent(request?: Request): string {
+  const raw = request?.headers.get("user-agent") ?? "";
+  return raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 256);
+}
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 const LAST_USED_WRITE_THROTTLE_MS = 5 * 60 * 1000;
@@ -94,8 +106,34 @@ export async function getCurrentAccountUser(): Promise<AccountUser | null> {
   };
 }
 
+export type AccountSessionRead =
+  | { status: "ok"; user: AccountUser }
+  | { status: "anonymous" }
+  /** The session store could not be read (database unavailable). */
+  | { status: "unavailable" };
+
+/**
+ * Session read that keeps "signed out" and "storage is down" apart.
+ *
+ * Collapsing both into `null` made a database blip look like a logout on every
+ * account screen, and let the raw rejection escape route handlers that had not
+ * opened their `try` block yet — which surfaced as an unhandled `500` instead
+ * of the API's uniform `503`.
+ */
+export async function readAccountSession(): Promise<AccountSessionRead> {
+  try {
+    const user = await getCurrentAccountUser();
+    return user ? { status: "ok", user } : { status: "anonymous" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 /** Issue an opaque, server-side session and rotate any current cookie. */
-export async function createAccountSession(userId: string): Promise<void> {
+export async function createAccountSession(
+  userId: string,
+  userAgent = "",
+): Promise<void> {
   const store = await cookies();
   const oldToken = store.get(ACCOUNT_SESSION_COOKIE)?.value;
   if (isOpaqueToken(oldToken)) {
@@ -117,6 +155,7 @@ export async function createAccountSession(userId: string): Promise<void> {
     userId,
     tokenHash: hashOpaqueToken(token),
     expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    userAgent: userAgent.slice(0, 256),
   });
 
   store.set(ACCOUNT_SESSION_COOKIE, token, cookieOptions(SESSION_TTL_SECONDS));
@@ -140,6 +179,9 @@ export async function changePasswordAndRotateSession(input: { userId: string; ex
     if (!updated) return false;
     await tx.update(accountSessions).set({ tokenHash: hashOpaqueToken(token), expiresAt: new Date(now.getTime() + SESSION_TTL_MS), lastUsedAt: now }).where(eq(accountSessions.id, session.id));
     await tx.delete(accountSessions).where(and(eq(accountSessions.userId, input.userId), ne(accountSessions.id, session.id)));
+    // A credential change invalidates every half-finished login: a pending
+    // 2FA challenge is an authentication ticket belonging to the OLD password.
+    await tx.delete(pendingTwoFactorChallenges).where(eq(pendingTwoFactorChallenges.userId, input.userId));
     return true;
   });
   if (changed) store.set(ACCOUNT_SESSION_COOKIE, token, cookieOptions(SESSION_TTL_SECONDS));
@@ -169,7 +211,12 @@ export async function revokeOtherAccountSessions(userId: string): Promise<number
 
 /** Revoke every session for a user ("sign out of all devices", S-09). */
 export async function revokeAllAccountSessions(userId: string): Promise<void> {
-  await db.delete(accountSessions).where(eq(accountSessions.userId, userId));
+  // Sessions and pending 2FA challenges are both authentication state; one
+  // delete without the other would leave a half-finished login usable.
+  await db.transaction(async (tx) => {
+    await tx.delete(accountSessions).where(eq(accountSessions.userId, userId));
+    await tx.delete(pendingTwoFactorChallenges).where(eq(pendingTwoFactorChallenges.userId, userId));
+  });
   const store = await cookies();
   store.set(ACCOUNT_SESSION_COOKIE, "", cookieOptions(0));
 }
