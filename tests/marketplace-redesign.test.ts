@@ -117,3 +117,19 @@ test("Marketplace Redesign: Account Hub (10 cards), Order Center filters, Honest
     assert.ok(sellerWs.includes(navSection), `Seller Central missing section ${navSection}`);
   }
 });
+
+test("Marketplace Redesign: /register is a real route that reuses the auth panel", () => {
+  const registerPage = readSrc("src/app/register/page.tsx");
+  assert.match(registerPage, /initialMode="signup"/);
+  assert.match(registerPage, /AuthPanel/);
+  assert.match(registerPage, /safeReturnPath/);
+
+  // Same component, same submission path: the mode prop only selects the tab.
+  const panel = readSrc("src/components/auth-panel.tsx");
+  assert.match(panel, /initialMode\?: "signin" \| "signup"/);
+  assert.match(panel, /useState<"signin" \| "signup">\(initialMode\)/);
+  assert.ok(
+    panel.includes('"/api/auth/email/register"'),
+    "signup must still post to the existing register endpoint",
+  );
+});

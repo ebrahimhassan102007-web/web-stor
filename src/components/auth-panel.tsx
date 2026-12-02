@@ -16,6 +16,8 @@ type AuthPanelProps = {
   initialError?: string;
   nextPath?: string;
   initialTwoFactor?: boolean;
+  /** `/register` opens the same panel with the signup tab already selected. */
+  initialMode?: "signin" | "signup";
 };
 
 type ApiBody = {
@@ -65,10 +67,11 @@ export function AuthPanel({
   initialError,
   nextPath = "/account",
   initialTwoFactor = false,
+  initialMode = "signin",
 }: AuthPanelProps) {
   const router = useRouter();
   const { locale, t } = useI18n();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   /**
    * S-26 dual-role signup. `customer` is the default and sends no extra field;
    * `merchant` reveals store fields and creates a `pending` seller profile.

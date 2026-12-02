@@ -140,6 +140,7 @@ async function main(): Promise<number> {
       "/products?category=security&sort=popular",
       "/offers",
       "/login",
+      "/register",
       "/cart",
       "/checkout",
       "/faq",
