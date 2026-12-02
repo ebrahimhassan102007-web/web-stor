@@ -48,6 +48,12 @@ export function Header({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const closingRef = useRef(false);
+  // Focus may only be handed back to the toggle after the drawer has
+  // unmounted and the `inert` background has been lifted (see the drawer
+  // effect's cleanup): focusing any earlier targets an inert header behind a
+  // still-mounted aria-modal dialog, the browser refuses the focus() call,
+  // and focus is left stranded on <body> when the drawer unmounts.
+  const pendingFocusRef = useRef(false);
   const [identity, setIdentity] = useState<SessionIdentity>({
     authenticated: false,
     displayName: null,
@@ -65,12 +71,12 @@ export function Header({
   const closeMenu = useCallback((returnFocus = false) => {
     if (closingRef.current) return;
     closingRef.current = true;
+    pendingFocusRef.current = returnFocus;
     setMenuClosing(true);
     window.setTimeout(() => {
       closingRef.current = false;
       setMenuClosing(false);
       setMenuOpen(false);
-      if (returnFocus) toggleRef.current?.focus();
     }, 180);
   }, []);
 
@@ -128,6 +134,7 @@ export function Header({
   // Body scroll lock, inert background, Escape + focus trap while drawer is open (P0-1).
   useEffect(() => {
     if (!menuOpen) return;
+    const toggle = toggleRef.current;
     const root = document.documentElement;
     const prevOverflow = root.style.overflow;
     root.style.overflow = "hidden";
@@ -175,6 +182,13 @@ export function Header({
       for (const el of siblings) el.removeAttribute("inert");
       document.removeEventListener("keydown", onKeyDown);
       mql.removeEventListener("change", onBp);
+      // This cleanup runs after the drawer has unmounted and `inert` is gone
+      // — the first moment focus can reliably return to the toggle (Escape,
+      // overlay click or the drawer's close button).
+      if (pendingFocusRef.current) {
+        pendingFocusRef.current = false;
+        toggle?.focus();
+      }
     };
   }, [menuOpen, closeMenu]);
 
