@@ -248,7 +248,7 @@ export default async function HomePage() {
               topPromo ? (
                 <span className="badge-deal font-mono">{topPromo.code}</span>
               ) : (
-                <span className="badge-deal">DEALS</span>
+                <span className="badge-deal">{t.mp.home.dealsBadge}</span>
               )
             }
             actionHref="/offers"
