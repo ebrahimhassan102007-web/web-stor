@@ -17,7 +17,7 @@ export function LanguageToggle() {
   const { locale, setLocale, switching, t } = useI18n();
 
   const btn = (active: boolean) =>
-    `rounded-md px-2 py-1 text-xs font-bold transition-colors ${
+    `rounded-md px-2 py-1 text-xs font-bold transition-colors duration-[var(--dur-press)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--focus-ring)] ${
       active
         ? "bg-primary text-white shadow-xs"
         : "text-muted hover:text-foreground"

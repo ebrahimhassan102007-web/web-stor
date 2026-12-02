@@ -23,6 +23,9 @@ import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 
 export const dynamic = "force-dynamic";
 
+/** Staged entrance for the product page: gallery → details → buy box. */
+const pdpStep = (step: number) => ({ "--step": step }) as React.CSSProperties;
+
 export async function generateMetadata({
   params,
 }: {
@@ -109,7 +112,7 @@ export default async function ProductDetailPage({
         {/* ============================================================== */}
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           {/* COLUMN 1 (Start): Product Visual / Gallery */}
-          <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-3">
+          <div className="hero-step lg:col-span-4 lg:sticky lg:top-28 space-y-3" style={pdpStep(0)}>
             <div className="mp-card overflow-hidden">
               <div className="product-art relative aspect-[4/3] w-full sm:aspect-square">
                 {artwork ? (
@@ -117,7 +120,7 @@ export default async function ProductDetailPage({
                   <img
                     src={artwork}
                     alt={locName(product, locale)}
-                    className="h-full w-full object-cover"
+                    className="media-fade h-full w-full object-cover"
                   />
                 ) : (
                   <span className="product-art-mark text-6xl sm:text-7xl" aria-hidden="true">
@@ -154,7 +157,7 @@ export default async function ProductDetailPage({
           </div>
 
           {/* COLUMN 2 (Center): Title, Rating, Description, Highlights, Specs */}
-          <div className="min-w-0 lg:col-span-5 space-y-4">
+          <div className="hero-step min-w-0 lg:col-span-5 space-y-4" style={pdpStep(1)}>
             <div className="border-b border-edge pb-4">
               <Link
                 href={`/products?category=${categorySlug}`}
@@ -232,7 +235,7 @@ export default async function ProductDetailPage({
           </div>
 
           {/* COLUMN 3 (End): Sticky Amazon-Style Buy Box */}
-          <aside className="mp-card lg:sticky lg:top-28 lg:col-span-3 p-4 sm:p-5 space-y-4">
+          <aside className="enter-pop mp-card lg:sticky lg:top-28 lg:col-span-3 p-4 sm:p-5 space-y-4" style={pdpStep(2)}>
             <div>
               <p className="text-2xl font-black tracking-tight tabular-nums">
                 {formatCents(product.priceCents, locale)}

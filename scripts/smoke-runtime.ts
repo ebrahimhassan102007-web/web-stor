@@ -220,6 +220,18 @@ async function main(): Promise<number> {
     results["header chrome"] = headerChrome ? "ok" : "missing";
     if (!headerChrome) failures.push("header chrome did not render");
 
+    // Motion: the hero ships staged (not as one fading block) and the served
+    // stylesheet really contains the motion layer and its reduced-motion exit.
+    const stagedHero = (home.match(/class="hero-step/g) ?? []).length;
+    const cssHref = home.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1];
+    const cssFile = cssHref ? await request(cssHref) : null;
+    const cssText = cssFile?.text ?? "";
+    const motionCss =
+      cssText.includes("evora-hero-in") && /prefers-reduced-motion:\s*reduce/.test(cssText);
+    results["motion"] = `${stagedHero} staged steps / css:${motionCss ? "ok" : "missing"}`;
+    if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
+    if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
+
     // Locale: the store opens in Arabic/RTL for a first visit even when the
     // browser asks for English, and a stored choice survives every direction.
     const noChoice = await request("/", {

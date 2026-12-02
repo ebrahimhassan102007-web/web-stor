@@ -306,7 +306,10 @@ export function ProductCard({
                 onClick={() => toggleSavedProduct(storedItem)}
                 className={`font-semibold ${isSaved ? "text-primary" : "text-muted hover:text-foreground"}`}
               >
-                {isSaved ? `♥ ${t.mp.card.savedItem}` : `♡ ${t.mp.card.saveItem}`}
+                <span className={`heart-glyph ${isSaved ? "heart-pop" : ""}`} aria-hidden="true">
+                  {isSaved ? "♥" : "♡"}
+                </span>{" "}
+                {isSaved ? t.mp.card.savedItem : t.mp.card.saveItem}
               </button>
               <span className="text-edge">|</span>
               <button
@@ -342,8 +345,11 @@ export function ProductCard({
                 type="button"
                 disabled={adding}
                 onClick={handleQuickAdd}
-                className="btn-primary min-h-9 w-full px-3 py-1.5 text-xs"
+                className={`btn-primary relative min-h-9 w-full px-3 py-1.5 text-xs ${
+                  justAdded ? "add-success" : ""
+                }`}
               >
+                {adding && <span className="btn-spinner" aria-hidden="true" />}
                 {justAdded
                   ? t.add.added
                   : adding
@@ -351,6 +357,11 @@ export function ProductCard({
                     : product.inputType === "none"
                       ? t.add.addToCart
                       : t.mp.card.configureToBuy}
+                {justAdded && (
+                  <span className="add-fly" aria-hidden="true">
+                    +1
+                  </span>
+                )}
               </button>
             ) : (
               <Link
@@ -411,7 +422,9 @@ export function ProductCard({
                   : "border-edge bg-card/90 text-foreground hover:border-primary hover:text-primary"
               }`}
             >
-              {isSaved ? "♥" : "♡"}
+              <span className={`heart-glyph ${isSaved ? "heart-pop" : ""}`} aria-hidden="true">
+                {isSaved ? "♥" : "♡"}
+              </span>
             </button>
             <button
               type="button"
@@ -508,8 +521,11 @@ export function ProductCard({
                 type="button"
                 disabled={adding}
                 onClick={handleQuickAdd}
-                className="btn-primary min-h-8 w-full px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:px-2.5 sm:text-xs"
+                className={`btn-primary relative min-h-8 w-full px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:px-2.5 sm:text-xs ${
+                  justAdded ? "add-success" : ""
+                }`}
               >
+                {adding && <span className="btn-spinner" aria-hidden="true" />}
                 {justAdded
                   ? t.add.added
                   : adding
@@ -517,6 +533,11 @@ export function ProductCard({
                     : product.inputType === "none"
                       ? t.add.addToCart
                       : t.mp.card.configureToBuy}
+                {justAdded && (
+                  <span className="add-fly" aria-hidden="true">
+                    +1
+                  </span>
+                )}
               </button>
             ) : (
               <div className="flex items-center gap-1.5">

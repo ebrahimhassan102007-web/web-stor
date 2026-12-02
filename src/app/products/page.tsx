@@ -6,6 +6,7 @@ import {
   type ProductFilters as Filters,
 } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
+import { Reveal } from "@/components/reveal";
 import {
   ProductCatalogToolbar,
   ProductFiltersSidebar,
@@ -100,7 +101,7 @@ export default async function ProductsPage({
               actionLabel={t.filters.clear}
             />
           ) : applied.view === "list" ? (
-            <div className="space-y-3">
+            <Reveal className="space-y-3">
               {rows.map(({ product, categoryName, categoryNameAr }) => (
                 <ProductCard
                   key={product.id}
@@ -111,9 +112,9 @@ export default async function ProductsPage({
                   layout="list"
                 />
               ))}
-            </div>
+            </Reveal>
           ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
+            <Reveal className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {rows.map(({ product, categoryName, categoryNameAr }) => (
                 <ProductCard
                   key={product.id}
@@ -123,7 +124,7 @@ export default async function ProductsPage({
                   dealCode={topPromoCode}
                 />
               ))}
-            </div>
+            </Reveal>
           )}
 
           <RecentlyViewedShelf />

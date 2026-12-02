@@ -187,7 +187,7 @@ export function AddToCart({
               type="button"
               aria-label={t.add.decrease}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="h-9 w-9 text-base font-bold text-muted transition hover:bg-hover hover:text-foreground disabled:opacity-40"
+              className="h-9 w-9 text-base font-bold text-muted transition duration-[var(--dur-press)] hover:bg-hover hover:text-foreground active:scale-95 disabled:opacity-40"
               disabled={quantity <= 1}
             >
               −
@@ -197,7 +197,7 @@ export function AddToCart({
               type="button"
               aria-label={t.add.increase}
               onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
-              className="h-9 w-9 text-base font-bold text-muted transition hover:bg-hover hover:text-foreground disabled:opacity-40"
+              className="h-9 w-9 text-base font-bold text-muted transition duration-[var(--dur-press)] hover:bg-hover hover:text-foreground active:scale-95 disabled:opacity-40"
               disabled={quantity >= maxQty}
             >
               +
@@ -211,8 +211,11 @@ export function AddToCart({
           type="button"
           onClick={() => void add(false)}
           disabled={!inStock || state === "busy"}
-          className={`btn-primary w-full ${compact ? "px-3.5 py-2 text-xs" : "min-h-11 py-2.5 text-sm"}`}
+          className={`btn-primary relative w-full ${compact ? "px-3.5 py-2 text-xs" : "min-h-11 py-2.5 text-sm"} ${
+            state === "added" ? "add-success" : ""
+          }`}
         >
+          {state === "busy" && <span className="btn-spinner" aria-hidden="true" />}
           {state === "busy"
             ? t.add.adding
             : state === "added"
@@ -220,6 +223,11 @@ export function AddToCart({
               : inStock
                 ? t.add.addToCart
                 : t.add.outOfStock}
+          {state === "added" && (
+            <span className="add-fly" aria-hidden="true">
+              +{quantity}
+            </span>
+          )}
         </button>
 
         {!compact && showBuyNow && inStock && (

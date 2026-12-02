@@ -283,8 +283,8 @@ html[lang="ar"] * {
   opacity: 0;
   transform: translate3d(0, 12px, 0);
   transition:
-    opacity 360ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    opacity var(--dur-section) var(--ease-luxe),
+    transform var(--dur-section) var(--ease-luxe);
   transition-delay: var(--reveal-delay, 0ms);
 }
 
@@ -295,7 +295,7 @@ html[lang="ar"] * {
 
 .rise-in {
   opacity: 0;
-  animation: rise-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation: rise-in var(--dur-section) var(--ease-luxe) forwards;
   animation-delay: var(--rise-delay, 0ms);
 }
 
@@ -403,9 +403,9 @@ html[lang="ar"] * {
   border-radius: 0.65rem;
   box-shadow: var(--card-shadow);
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    border-color var(--dur-card) ease,
+    box-shadow var(--dur-card) ease,
+    transform var(--dur-card) var(--ease-luxe);
 }
 
 @utility mp-card {
@@ -417,13 +417,18 @@ html[lang="ar"] * {
 }
 
 @utility lift {
+  transition:
+    transform var(--dur-card) var(--ease-luxe),
+    border-color var(--dur-card) ease,
+    box-shadow var(--dur-card) ease;
   &:hover {
-    transform: translate3d(0, -2px, 0);
+    transform: translate3d(0, -3px, 0);
     border-color: color-mix(in srgb, var(--accent-red) 35%, var(--border-subtle));
     box-shadow: var(--elev-hover);
   }
   &:active {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(0.995);
+    transition-duration: var(--dur-micro);
   }
 }
 
@@ -466,7 +471,9 @@ html[lang="ar"] * {
   color: var(--mp-search-fg);
   border: 2px solid var(--mp-search-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    border-color var(--dur-press) ease,
+    box-shadow var(--dur-press) ease;
 }
 
 .mp-search-shell:focus-within {
@@ -615,14 +622,18 @@ html[lang="en"] .tracking-luxe {
   border: 1px solid color-mix(in srgb, var(--accent-red) 75%, black 18%);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
   transition:
-    transform 120ms ease,
-    box-shadow 160ms ease,
-    filter 160ms ease;
+    transform var(--dur-press) var(--ease-press),
+    box-shadow var(--dur-press) ease,
+    filter var(--dur-press) ease;
   &:hover {
     filter: brightness(1.06);
   }
   &:active {
-    transform: scale(0.99);
+    transform: scale(0.98);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.5;
@@ -643,10 +654,20 @@ html[lang="en"] .tracking-luxe {
   font-size: 0.875rem;
   padding: 0.58rem 1rem;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition: border-color 150ms ease, background 150ms ease;
+  transition:
+    border-color var(--dur-press) ease,
+    background var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-press);
   &:hover {
     border-color: var(--border-strong);
     background: var(--hover-fill);
+  }
+  &:active {
+    transform: scale(0.98);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.5;
@@ -667,12 +688,16 @@ html[lang="en"] .tracking-luxe {
   padding: 0.6rem 1.1rem;
   border: 1px solid #d97706;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  transition: filter 150ms ease, transform 120ms ease;
+  transition: filter var(--dur-press) ease, transform var(--dur-press) var(--ease-press);
   &:hover {
     filter: brightness(1.04);
   }
   &:active {
-    transform: scale(0.99);
+    transform: scale(0.98);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.5;
@@ -692,13 +717,20 @@ html[lang="en"] .tracking-luxe {
   font-weight: 600;
   font-size: 0.875rem;
   padding: 0.58rem 1rem;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition:
+    border-color var(--dur-press) ease,
+    background var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-press);
   &:hover {
     border-color: var(--border-strong);
     background: var(--hover-fill);
   }
   &:active {
-    transform: scale(0.99);
+    transform: scale(0.98);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.5;
@@ -714,13 +746,21 @@ html[lang="en"] .tracking-luxe {
   border: 1px solid var(--border-subtle);
   background: var(--bg-card);
   color: var(--foreground);
-  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+  transition:
+    border-color var(--dur-press) ease,
+    color var(--dur-press) ease,
+    background var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-press);
   &:hover {
     border-color: var(--border-strong);
     background: var(--hover-fill);
   }
   &:active {
-    transform: scale(0.96);
+    transform: scale(0.97);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -736,7 +776,7 @@ html[lang="en"] .tracking-luxe {
   padding: 0.6rem 0.85rem;
   font-size: 0.875rem;
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-press) ease, box-shadow var(--dur-press) ease;
   &::placeholder {
     color: color-mix(in srgb, var(--muted) 85%, transparent);
   }
@@ -875,7 +915,7 @@ html[lang="en"] .tracking-luxe {
   background-size: cover;
   background-position: center;
   transform: scale(1.001);
-  transition: transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform var(--dur-card) var(--ease-luxe);
 }
 
 .group:hover .card-media-zoom,
@@ -1071,6 +1111,24 @@ html[lang="en"] .tracking-luxe {
   --dur-fast: 140ms;
   --dur-base: 200ms;
   --dur-slow: 340ms;
+
+  /* Semantic motion scale — one system, five speeds. Every animation in the
+     storefront picks a step from here instead of inventing its own timing:
+       micro   140ms  icon/label feedback, hovers on small controls
+       press   180ms  button hover/press, focus rings
+       card    240ms  card hover, image zoom, hearts, cart bump
+       section 420ms  viewport entrances, drawer, rails
+       hero    620ms  the first-paint hero sequence
+     Easing is a soft decelerate — no bounce, no overshoot. */
+  --dur-micro: 140ms;
+  --dur-press: 180ms;
+  --dur-card: 240ms;
+  --dur-section: 420ms;
+  --dur-hero: 620ms;
+  --ease-luxe: var(--ease-out-luxe);
+  --ease-smooth: cubic-bezier(0.4, 0.14, 0.2, 1);
+  --ease-press: cubic-bezier(0.32, 0, 0.32, 1);
+  --stagger-step: 70ms;
 }
 
 @keyframes evora-fade-slide-up {
@@ -1297,16 +1355,309 @@ html[lang="en"] .tracking-luxe {
   font-feature-settings: "tnum" 1;
 }
 
+
+/* ==================================================================== */
+/* Premium motion layer — one system, five speeds, reduced-motion safe   */
+/* ==================================================================== */
+/*                                                                      */
+/*  Rules this layer follows:                                           */
+/*   · every animation moves `transform` / `opacity` / `filter` only,    */
+/*     never width/height/top/left, so it stays on the compositor;       */
+/*   · durations come from --dur-* (micro → hero), easing from --ease-*; */
+/*   · entrances are staggered by index, never by random direction;      */
+/*   · hover motion is desktop-only; touch gets a quiet press instead;   */
+/*   · everything below is neutralised in the reduced-motion block at    */
+/*     the end of this file.                                            */
+/* -------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------------ */
+/* 1. Homepage hero — one staged sequence, ~900ms total                 */
+/* ------------------------------------------------------------------ */
+.hero-step {
+  opacity: 0;
+  animation: evora-hero-in var(--dur-hero) var(--ease-luxe) both;
+  animation-delay: calc(var(--step, 0) * 90ms);
+}
+
+@keyframes evora-hero-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* The hero glow breathes once every 22s — a single decorative layer, not a
+   per-element loop, and it is switched off for reduced motion. */
+.hero-aurora {
+  animation: evora-aurora-drift 22s var(--ease-smooth) infinite alternate;
+}
+
+@keyframes evora-aurora-drift {
+  from {
+    opacity: 0.8;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-1.5%, 1.5%, 0) scale(1.06);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Media entrance — product art, gallery, category icons            */
+/* ------------------------------------------------------------------ */
+.media-fade {
+  animation: evora-media-in 520ms var(--ease-luxe) both;
+  animation-delay: calc(var(--step, 0) * 70ms);
+}
+
+@keyframes evora-media-in {
+  from {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Cards — desktop lifts, touch presses, never both at once         */
+/* ------------------------------------------------------------------ */
+/* Pointer devices get the lift from `lift`; touch devices get a short
+   press instead, so a card never jumps under a finger. */
+@media (hover: none) {
+  .lift:hover {
+    transform: none;
+    border-color: var(--border-subtle);
+    box-shadow: var(--card-shadow);
+  }
+
+  .lift:active {
+    transform: scale(0.994);
+    transition-duration: var(--dur-micro);
+  }
+
+  .card-media-zoom,
+  .group:hover .card-media-zoom {
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Add to cart + wishlist feedback                                  */
+/* ------------------------------------------------------------------ */
+.add-success {
+  animation: evora-add-confirm var(--dur-card) var(--ease-press);
+}
+
+@keyframes evora-add-confirm {
+  0% { transform: scale(1); }
+  32% { transform: scale(0.972); }
+  100% { transform: scale(1); }
+}
+
+/* A single "+1" that rises out of the button and fades — the confirmation the
+   shopper asked for, without blocking or delaying a second click. */
+.add-fly {
+  position: absolute;
+  inset-inline-end: 0.55rem;
+  inset-block-start: 0.1rem;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  animation: evora-add-fly 900ms var(--ease-luxe) forwards;
+}
+
+@keyframes evora-add-fly {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.85);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -16px, 0) scale(1);
+  }
+}
+
+.heart-glyph {
+  display: inline-block;
+  line-height: 1;
+}
+
+.heart-pop {
+  animation: evora-heart-pop var(--dur-card) var(--ease-press);
+}
+
+@keyframes evora-heart-pop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.2); }
+  70% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. Cart icon + badge                                                */
+/* ------------------------------------------------------------------ */
+.cart-icon-bump {
+  animation: evora-cart-bump 380ms var(--ease-luxe);
+}
+
+@keyframes evora-cart-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. Buttons — loading spinner                                        */
+/* ------------------------------------------------------------------ */
+.btn-spinner {
+  flex: 0 0 auto;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-block-start-color: currentColor;
+  animation: evora-spin 700ms linear infinite;
+}
+
+@keyframes evora-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ------------------------------------------------------------------ */
+/* 7. Header, drawer and search suggestions                            */
+/* ------------------------------------------------------------------ */
+.drawer-backdrop {
+  animation: evora-backdrop-in 200ms ease both;
+}
+
+@keyframes evora-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Drawer contents settle in reading order: five groups, 45ms apart. */
+.drawer-items > * {
+  animation: evora-drawer-item-in var(--dur-section) var(--ease-luxe) both;
+}
+
+.drawer-items > *:nth-child(1) { animation-delay: 30ms; }
+.drawer-items > *:nth-child(2) { animation-delay: 75ms; }
+.drawer-items > *:nth-child(3) { animation-delay: 120ms; }
+.drawer-items > *:nth-child(4) { animation-delay: 165ms; }
+.drawer-items > *:nth-child(5) { animation-delay: 210ms; }
+
+@keyframes evora-drawer-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Closing mirrors the opening, so dismissing the menu never snaps. */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-panel[data-closing="true"] {
+    animation: evora-drawer-out 170ms var(--ease-smooth) both;
+  }
+
+  html[dir="rtl"] .drawer-panel[data-closing="true"] {
+    animation-name: evora-drawer-out-rtl;
+  }
+
+  .drawer-backdrop[data-closing="true"] {
+    animation: evora-backdrop-out 170ms ease both;
+  }
+}
+
+@keyframes evora-drawer-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes evora-drawer-out-rtl {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes evora-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Search suggestions: the panel fades in once, the rows keep a plain hover —
+   animating every row would be noise, not polish. */
+.suggest-panel {
+  animation: evora-suggest-in var(--dur-press) var(--ease-smooth) both;
+  transform-origin: top center;
+}
+
+@keyframes evora-suggest-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. Rails — smooth programmatic scroll, native touch untouched       */
+/* ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  .rail-track {
+    scroll-behavior: smooth;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* Every entrance in the motion layer lands immediately. Nothing is hidden,
+     nothing moves, and no interaction stops working — only the motion goes. */
   .stagger > *,
   .enter-up,
   .enter-pop,
   .vault-unseal,
-  .badge-pop {
+  .badge-pop,
+  .hero-step,
+  .media-fade,
+  .drawer-items > *,
+  .suggest-panel,
+  .cart-icon-bump,
+  .heart-pop,
+  .add-success,
+  .add-fly {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
+  }
+
+  .hero-aurora {
+    animation: none !important;
+  }
+
+  /* The loading spinner is a state indicator, not decoration — it keeps
+     turning, only slower, so "busy" still reads as busy. */
+  .btn-spinner {
+    animation-duration: 1.6s !important;
   }
 
   .vault-scanline::before {

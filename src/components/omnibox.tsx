@@ -323,7 +323,7 @@ function OmniboxInner({
         e.preventDefault();
         goHit(hit.href);
       }}
-      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs sm:text-sm ${
+      className={`suggest-row flex cursor-pointer items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs sm:text-sm ${
         isActive ? "bg-hover text-foreground" : "text-foreground/90"
       }`}
     >
@@ -595,7 +595,7 @@ function OmniboxInner({
       </form>
 
       {dropdownOpen && (
-        <div className="mp-card absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden border border-edge bg-card text-foreground shadow-xl">
+        <div className="suggest-panel mp-card absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden border border-edge bg-card text-foreground shadow-xl">
           <div className="flex items-center justify-between border-b border-edge bg-raised/60 px-3 py-1.5 text-[0.68rem] font-semibold text-muted">
             <span>{t.mp.header.quickSearchHint}</span>
             <span className="hidden font-mono sm:inline">{t.omnibox.shortcut}</span>

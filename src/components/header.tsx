@@ -46,6 +46,8 @@ export function Header({
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const closingRef = useRef(false);
   const [identity, setIdentity] = useState<SessionIdentity>({
     authenticated: false,
     displayName: null,
@@ -57,11 +59,19 @@ export function Header({
   const prevCountRef = useRef(count);
   const [countPop, setCountPop] = useState(false);
 
+  // Closing is animated to match the opening: the drawer slides out, then it
+  // unmounts and focus returns to the toggle. Nothing waits on an animation
+  // event, so a dropped frame can never leave the menu stuck open.
   const closeMenu = useCallback((returnFocus = false) => {
-    setMenuOpen(false);
-    if (returnFocus) {
-      queueMicrotask(() => toggleRef.current?.focus());
-    }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setMenuClosing(true);
+    window.setTimeout(() => {
+      closingRef.current = false;
+      setMenuClosing(false);
+      setMenuOpen(false);
+      if (returnFocus) toggleRef.current?.focus();
+    }, 180);
   }, []);
 
   useEffect(() => {
@@ -231,7 +241,8 @@ export function Header({
           aria-hidden="true"
           data-testid="menu-overlay"
           onClick={() => closeMenu(true)}
-          className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+          data-closing={menuClosing ? "true" : undefined}
+          className="drawer-backdrop fixed inset-0 bg-black/65 backdrop-blur-xs"
         />
         <aside
           ref={drawerRef}
@@ -240,6 +251,7 @@ export function Header({
           role="dialog"
           aria-modal="true"
           aria-labelledby={drawerTitleId}
+          data-closing={menuClosing ? "true" : undefined}
           className="drawer-panel fixed inset-y-0 end-0 flex h-dvh w-[min(22rem,92vw)] max-w-full flex-col border-s border-edge bg-card text-foreground shadow-2xl"
         >
           <div className="mp-header-top flex items-center justify-between gap-2 px-4 py-3.5">
@@ -269,7 +281,10 @@ export function Header({
             </button>
           </div>
 
-          <nav aria-label={t.nav.menuToggle} className="flex-1 overflow-y-auto overscroll-contain p-3.5">
+          <nav
+            aria-label={t.nav.menuToggle}
+            className="drawer-items flex-1 overflow-y-auto overscroll-contain p-3.5"
+          >
             <div className="mb-3.5 rounded-lg border border-edge bg-raised p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-muted">{t.walletHub.heroLabel}</span>
@@ -462,7 +477,7 @@ export function Header({
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="1.8"
-                    className="h-5 w-5 sm:h-6 sm:w-6"
+                    className={`h-5 w-5 sm:h-6 sm:w-6 ${countPop ? "cart-icon-bump" : ""}`}
                   >
                     <path
                       d="M3 4h2.2l2.1 9.3a1.5 1.5 0 0 0 1.46 1.17h7.7a1.5 1.5 0 0 0 1.45-1.12L19.6 7H6.1"

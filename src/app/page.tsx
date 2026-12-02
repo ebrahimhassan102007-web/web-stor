@@ -9,11 +9,20 @@ import { RecentlyViewedShelf } from "@/components/shopper-lists";
 import { SectionHeader, AlertBanner } from "@/components/ui/marketplace";
 import { Badge, Card } from "@/components/ui/primitives";
 import { ProductRail } from "@/components/ui/product-rail";
+import { Reveal } from "@/components/reveal";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 import { formatCents } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Hero entrance step. The CSS (`@keyframes evora-hero-in`) turns the index into
+ * a 90ms offset, so the badge → title → subtitle → CTAs → visual sequence costs
+ * one attribute per element and no JavaScript.
+ */
+const heroStep = (step: number) =>
+  ({ "--step": step }) as React.CSSProperties;
 
 export default async function HomePage() {
   const [categories, sections, promos, { locale, t }] = await Promise.all([
@@ -72,21 +81,27 @@ export default async function HomePage() {
       {/* ================================================================ */}
       {/* A. COMPACT MARKETPLACE HERO                                      */}
       {/* ================================================================ */}
-      <section className="hero-shell rise-in p-4 sm:p-6 lg:p-7">
+      <section className="hero-shell p-4 sm:p-6 lg:p-7">
         <div className="hero-aurora" aria-hidden="true" />
         <div className="relative z-10 grid gap-5 lg:grid-cols-12 lg:items-center">
           <div className="min-w-0 lg:col-span-7">
-            <span className="eyebrow-pill">{t.mp.home.heroBadge}</span>
-            <h1 className="title-luxe mt-2 text-xl text-white sm:mt-2.5 sm:text-3xl lg:text-4xl">
+            <span className="hero-step eyebrow-pill" style={heroStep(0)}>{t.mp.home.heroBadge}</span>
+            <h1
+              className="hero-step title-luxe mt-2 text-xl text-white sm:mt-2.5 sm:text-3xl lg:text-4xl"
+              style={heroStep(1)}
+            >
               {t.hero.titleTop}{" "}
               <span className="text-gradient-dawn">{t.hero.titleAccent}</span>
             </h1>
-            <p className="mt-2 hidden max-w-2xl text-xs leading-relaxed text-slate-300 sm:block sm:text-sm">
+            <p
+              className="hero-step mt-2 hidden max-w-2xl text-xs leading-relaxed text-slate-300 sm:block sm:text-sm"
+              style={heroStep(2)}
+            >
               {t.mp.home.categoriesSub}
             </p>
 
             {/* Primary Marketplace CTAs */}
-            <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <div className="hero-step mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5" style={heroStep(3)}>
               <Link href="/products" className="btn-primary min-h-10 px-4 py-2 text-xs sm:text-sm">
                 <span>{t.hero.ctaBrowse}</span>
                 <span aria-hidden="true">{isRtl ? "←" : "→"}</span>
@@ -106,7 +121,7 @@ export default async function HomePage() {
 
             {/* Quick Category Pills — desktop only; phones get the swipeable
                 Categories rail below instead of a second copy here. */}
-            <div className="mt-4 hidden flex-wrap gap-1.5 sm:flex">
+            <div className="hero-step mt-4 hidden flex-wrap gap-1.5 sm:flex" style={heroStep(4)}>
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
@@ -122,7 +137,11 @@ export default async function HomePage() {
           </div>
 
           {/* Right Spotlight Offer Cards inside Compact Hero */}
-          <div tabIndex={0} className="rail-track -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:overflow-x-visible sm:px-0 lg:col-span-5 lg:grid-cols-1">
+          <div
+            tabIndex={0}
+            className="hero-step rail-track -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:overflow-x-visible sm:px-0 lg:col-span-5 lg:grid-cols-1"
+            style={heroStep(5)}
+          >
             {spotlightCards.map(({ product, categoryName, categoryNameAr }) => (
               <Link
                 key={product.id}
@@ -170,6 +189,7 @@ export default async function HomePage() {
           actionLabel={t.home.viewAll}
           isRtl={isRtl}
         />
+        <Reveal>
         <ul tabIndex={0} className="rail-track -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1.5 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-x-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
           {categories.map((cat) => (
             <li
@@ -184,7 +204,7 @@ export default async function HomePage() {
                 <div className="flex items-center justify-between gap-2">
                   <span
                     aria-hidden="true"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-edge bg-raised text-xl transition-transform group-hover:scale-105 sm:h-11 sm:w-11 sm:text-2xl"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-edge bg-raised text-xl transition-transform duration-[var(--dur-card)] ease-[var(--ease-luxe)] group-hover:scale-105 group-active:scale-95 sm:h-11 sm:w-11 sm:text-2xl"
                   >
                     {cat.icon}
                   </span>
@@ -207,6 +227,7 @@ export default async function HomePage() {
             </li>
           ))}
         </ul>
+        </Reveal>
       </section>
 
       {/* ================================================================ */}
@@ -334,7 +355,7 @@ export default async function HomePage() {
           subtitle={t.footer.statusMono}
           isRtl={isRtl}
         />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Reveal className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {trustCards.map((item) => (
             <div
               key={item.title}
@@ -350,7 +371,7 @@ export default async function HomePage() {
               <p className="mt-1 text-xs leading-relaxed text-muted">{item.desc}</p>
             </div>
           ))}
-        </div>
+        </Reveal>
       </Card>
     </div>
   );

@@ -622,6 +622,7 @@ export function AuthPanel({
               )}
               {mode === "signin" && <p className="text-end text-sm"><Link className="text-primary hover:underline" href="/forgot-password">{locale === "ar" ? "نسيت كلمة المرور؟" : "Forgot password?"}</Link></p>}
               <button type="submit" disabled={busy} className="btn-primary w-full py-3 text-base">
+                {busy && <span className="btn-spinner" aria-hidden="true" />}
                 {busy
                   ? t.auth.working
                   : mode === "signup"
@@ -659,6 +660,7 @@ export function AuthPanel({
                 </div>
               </fieldset>
               <button type="submit" disabled={busy || !code.every(Boolean)} className="btn-primary mt-6 w-full py-3 text-base">
+                {busy && <span className="btn-spinner" aria-hidden="true" />}
                 {busy ? t.auth.verifying : t.auth.verifyButton}
               </button>
             </form>
@@ -692,7 +694,10 @@ export function AuthPanel({
           <form onSubmit={submitTwoFactor} className="mt-7 space-y-4" noValidate>
             <label htmlFor="two-factor-code" className="block text-sm font-medium">{t.auth.twoFactor.code}</label>
             <input id="two-factor-code" value={twoFactorCode} onChange={(event) => setTwoFactorCode(normalizeVerificationDigits(event.target.value).slice(0, 32))} autoComplete="one-time-code" className="input-dark" dir="ltr" autoFocus />
-            <button type="submit" disabled={busy || !twoFactorCode.trim()} className="btn-primary w-full py-3 text-base">{busy ? t.auth.verifying : t.auth.twoFactor.verifyChallenge}</button>
+            <button type="submit" disabled={busy || !twoFactorCode.trim()} className="btn-primary w-full py-3 text-base">
+              {busy && <span className="btn-spinner" aria-hidden="true" />}
+              {busy ? t.auth.verifying : t.auth.twoFactor.verifyChallenge}
+            </button>
             <button type="button" onClick={() => { setStage("credentials"); setErrorCode(""); setTwoFactorCode(""); }} className="w-full text-sm text-muted hover:text-foreground">{t.auth.changeEmail}</button>
           </form>
         )}
