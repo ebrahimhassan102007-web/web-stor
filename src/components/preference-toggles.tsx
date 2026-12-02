@@ -79,8 +79,9 @@ export function ThemeToggle({ initialTheme = "dark" }: { initialTheme?: Theme })
     <button
       type="button"
       onClick={toggle}
+      data-testid="theme-toggle"
       aria-label={theme === "dark" ? t.theme.toLight : t.theme.toDark}
-      className="btn-icon group h-9 w-9 text-foreground"
+      className="btn-icon group h-9 w-9 text-foreground tap"
     >
       <svg
         aria-hidden="true"

@@ -1238,6 +1238,23 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
+/* Horizontally swipeable track (mobile product rails, category rails).
+   The scroll container hides its scrollbar but keeps momentum + snapping; the
+   page itself never scrolls sideways because the negative margin only cancels
+   the container padding. Note: no display here — the caller switches between
+   flex (rail) and grid (desktop) itself. */
+@utility rail-track {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 0.75rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @utility shell {
   margin-inline: auto;
   width: 100%;

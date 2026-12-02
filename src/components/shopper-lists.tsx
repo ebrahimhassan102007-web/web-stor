@@ -184,12 +184,12 @@ export function RecentlyViewedShelf({ excludeSlug }: { excludeSlug?: string }) {
           {t.mp.home.clearRecent}
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+      <ul tabIndex={0} className="rail-track -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1.5 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-4 sm:gap-3 sm:overflow-x-visible sm:px-0 sm:pb-0 lg:grid-cols-6">
         {items.slice(0, 6).map((item) => (
+          <li key={item.slug} className="w-[46%] min-w-0 max-w-[11.5rem] shrink-0 snap-start sm:w-auto sm:max-w-none">
           <Link
-            key={item.slug}
             href={`/products/${item.slug}`}
-            className="mp-card lift group flex flex-col justify-between p-2.5"
+            className="mp-card lift group flex h-full flex-col justify-between p-2.5"
           >
             <div className="flex items-center gap-2">
               <span
@@ -211,8 +211,9 @@ export function RecentlyViewedShelf({ excludeSlug }: { excludeSlug?: string }) {
               </span>
             </div>
           </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }

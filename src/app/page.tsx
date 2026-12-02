@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedShelf } from "@/components/shopper-lists";
 import { SectionHeader, AlertBanner } from "@/components/ui/marketplace";
 import { Badge, Card } from "@/components/ui/primitives";
+import { ProductRail } from "@/components/ui/product-rail";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 import { formatCents } from "@/lib/money";
@@ -55,7 +56,7 @@ export default async function HomePage() {
   ];
 
   return (
-    <div className="shell py-4 sm:py-6 space-y-8 sm:space-y-10">
+    <div className="shell py-3 sm:py-6 space-y-6 sm:space-y-10">
       {/* Honest Storefront Preview Notice */}
       <AlertBanner
         tone="warning"
@@ -76,11 +77,11 @@ export default async function HomePage() {
         <div className="relative z-10 grid gap-5 lg:grid-cols-12 lg:items-center">
           <div className="min-w-0 lg:col-span-7">
             <span className="eyebrow-pill">{t.mp.home.heroBadge}</span>
-            <h1 className="title-luxe mt-2.5 text-2xl text-white sm:text-3xl lg:text-4xl">
+            <h1 className="title-luxe mt-2 text-xl text-white sm:mt-2.5 sm:text-3xl lg:text-4xl">
               {t.hero.titleTop}{" "}
               <span className="text-gradient-dawn">{t.hero.titleAccent}</span>
             </h1>
-            <p className="mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">
+            <p className="mt-2 hidden max-w-2xl text-xs leading-relaxed text-slate-300 sm:block sm:text-sm">
               {t.mp.home.categoriesSub}
             </p>
 
@@ -96,15 +97,16 @@ export default async function HomePage() {
               </Link>
               <Link
                 href="/seller"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/15 sm:text-sm"
+                className="hidden min-h-10 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/15 sm:inline-flex sm:text-sm"
               >
                 <span aria-hidden="true">🏪</span>
                 <span>{t.mp.home.heroSellCta}</span>
               </Link>
             </div>
 
-            {/* Quick Category Pills */}
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            {/* Quick Category Pills — desktop only; phones get the swipeable
+                Categories rail below instead of a second copy here. */}
+            <div className="mt-4 hidden flex-wrap gap-1.5 sm:flex">
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
@@ -120,12 +122,12 @@ export default async function HomePage() {
           </div>
 
           {/* Right Spotlight Offer Cards inside Compact Hero */}
-          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-3 lg:col-span-5 lg:grid-cols-1">
+          <div tabIndex={0} className="rail-track -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:overflow-x-visible sm:px-0 lg:col-span-5 lg:grid-cols-1">
             {spotlightCards.map(({ product, categoryName, categoryNameAr }) => (
               <Link
                 key={product.id}
                 href={`/products/${product.slug}`}
-                className="group flex min-w-0 items-center justify-between gap-3 rounded-lg border border-white/15 bg-white/[0.07] p-2.5 text-white transition hover:border-amber-400/50 hover:bg-white/[0.12]"
+                className="group flex w-[78%] min-w-0 shrink-0 snap-start items-center justify-between gap-3 rounded-lg border border-white/15 bg-white/[0.07] p-2.5 text-white transition hover:border-amber-400/50 hover:bg-white/[0.12] sm:w-auto sm:shrink"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
@@ -168,12 +170,15 @@ export default async function HomePage() {
           actionLabel={t.home.viewAll}
           isRtl={isRtl}
         />
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+        <ul tabIndex={0} className="rail-track -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1.5 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-x-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
           {categories.map((cat) => (
-            <Link
+            <li
               key={cat.id}
+              className="w-[58%] min-w-0 max-w-[15rem] shrink-0 snap-start sm:w-auto sm:max-w-none"
+            >
+            <Link
               href={`/products?category=${cat.slug}`}
-              className="mp-card lift group flex min-w-0 flex-col justify-between p-3.5 sm:p-4"
+              className="mp-card lift group flex h-full min-w-0 flex-col justify-between p-3 sm:p-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -199,8 +204,9 @@ export default async function HomePage() {
                 <span aria-hidden="true">{isRtl ? "←" : "→"}</span>
               </span>
             </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
       {/* ================================================================ */}
@@ -216,8 +222,9 @@ export default async function HomePage() {
             actionLabel={t.mp.home.seeBestSellers}
             isRtl={isRtl}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {sections.bestSellers.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
+          <ProductRail
+            label={t.mp.home.bestSellers}
+            items={sections.bestSellers.slice(0, 8).map(({ product, categoryName, categoryNameAr }) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -225,7 +232,7 @@ export default async function HomePage() {
                 categoryNameAr={categoryNameAr}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 
@@ -248,8 +255,9 @@ export default async function HomePage() {
             actionLabel={t.mp.home.seeAllDeals}
             isRtl={isRtl}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {sections.deals.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
+          <ProductRail
+            label={t.mp.home.todaysDeals}
+            items={sections.deals.slice(0, 8).map(({ product, categoryName, categoryNameAr }) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -258,7 +266,7 @@ export default async function HomePage() {
                 dealCode={topPromo?.code}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 
@@ -274,8 +282,9 @@ export default async function HomePage() {
             actionLabel={t.home.viewAll}
             isRtl={isRtl}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {sections.recommended.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
+          <ProductRail
+            label={t.mp.home.recommended}
+            items={sections.recommended.slice(0, 8).map(({ product, categoryName, categoryNameAr }) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -283,7 +292,7 @@ export default async function HomePage() {
                 categoryNameAr={categoryNameAr}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 
@@ -299,8 +308,9 @@ export default async function HomePage() {
             actionLabel={t.mp.home.seeNewArrivals}
             isRtl={isRtl}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {sections.newArrivals.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
+          <ProductRail
+            label={t.mp.home.newArrivals}
+            items={sections.newArrivals.slice(0, 8).map(({ product, categoryName, categoryNameAr }) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -308,7 +318,7 @@ export default async function HomePage() {
                 categoryNameAr={categoryNameAr}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 

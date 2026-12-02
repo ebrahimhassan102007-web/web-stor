@@ -203,7 +203,12 @@ test("S-27: the four form factors are expressed explicitly", () => {
     const text = source(file);
     assert.match(text, /(sm:grid-cols-2|sm:grid-cols-3)/, `${file} needs a tablet step`);
   }
-  assert.match(source("src/app/page.tsx"), /xl:grid-cols-4/);
+  // Homepage product sections moved into the shared rail: phones swipe it, and
+  // the same element still steps 2 → 3 → 4 columns as the viewport grows.
+  const rail = source("src/components/ui/product-rail.tsx");
+  assert.match(rail, /sm:grid-cols-2/);
+  assert.match(rail, /lg:grid-cols-3/);
+  assert.match(rail, /xl:grid-cols-4/);
   // The dashboard tiles are dense on phones and one row on wide screens.
   assert.match(source("src/app/seller/page.tsx"), /lg:grid-cols-5/);
   assert.match(source("src/app/account/page.tsx"), /grid-cols-2 gap-2\.5 lg:grid-cols-5/);

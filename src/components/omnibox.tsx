@@ -516,7 +516,7 @@ function OmniboxInner({
           e.preventDefault();
           submitCatalogSearch(query, department);
         }}
-        className="mp-search-shell h-10 sm:h-11"
+        className="mp-search-shell h-9 sm:h-11"
       >
         <select
           value={department}

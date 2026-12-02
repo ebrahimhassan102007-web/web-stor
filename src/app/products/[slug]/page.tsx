@@ -9,6 +9,7 @@ import {
 import { formatCents } from "@/lib/money";
 import { AddToCart } from "@/components/add-to-cart";
 import { ProductCard } from "@/components/product-card";
+import { ProductRail } from "@/components/ui/product-rail";
 import { Stars } from "@/components/stars";
 import { RecentlyViewedShelf, TrackProductView } from "@/components/shopper-lists";
 import {
@@ -74,7 +75,7 @@ export default async function ProductDetailPage({
           : t.mp.card.reqInstant;
 
   return (
-    <div className="shell py-5 sm:py-7 space-y-10">
+    <div className="shell py-3 sm:py-7 space-y-6 sm:space-y-10">
       <TrackProductView
         item={{
           id: product.id,
@@ -109,7 +110,7 @@ export default async function ProductDetailPage({
           {/* COLUMN 1 (Start): Product Visual / Gallery */}
           <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-3">
             <div className="mp-card overflow-hidden">
-              <div className="product-art relative aspect-square w-full">
+              <div className="product-art relative aspect-[4/3] w-full sm:aspect-square">
                 {artwork ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -130,7 +131,7 @@ export default async function ProductDetailPage({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge bg-raised/50 px-3.5 py-2.5 text-xs text-muted">
                 <span>⚡ {deliveryRequirementLabel}</span>
-                <span className="font-mono text-[0.68rem]">{product.slug}</span>
+                <span className="hidden font-mono text-[0.68rem] sm:inline">{product.slug}</span>
               </div>
             </div>
 
@@ -308,8 +309,9 @@ export default async function ProductDetailPage({
             subtitle={t.mp.pdp.frequentlySub}
             isRtl={isAr}
           />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {complementary.map(({ product: comp, categoryName: cn, categoryNameAr: cna }) => (
+          <ProductRail
+            label={t.mp.pdp.frequentlyTogether}
+            items={complementary.map(({ product: comp, categoryName: cn, categoryNameAr: cna }) => (
               <ProductCard
                 key={comp.id}
                 product={comp}
@@ -317,7 +319,7 @@ export default async function ProductDetailPage({
                 categoryNameAr={cna}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 
@@ -403,8 +405,9 @@ export default async function ProductDetailPage({
             actionLabel={t.home.viewAll}
             isRtl={isAr}
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-            {related.map((p) => (
+          <ProductRail
+            label={fill(t.product.moreIn, { category: localizedCategory })}
+            items={related.map((p) => (
               <ProductCard
                 key={p.id}
                 product={p}
@@ -412,7 +415,7 @@ export default async function ProductDetailPage({
                 categoryNameAr={categoryNameAr}
               />
             ))}
-          </div>
+          />
         </section>
       )}
 

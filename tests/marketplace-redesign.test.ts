@@ -170,3 +170,55 @@ test("Marketplace Redesign: catalogue search reuses the existing q filter and ho
   assert.ok(!/مبيع/.test(ar.mp.catalog.sortPopular!), "AR sort label must not claim sales data");
   assert.ok(en.mp.catalog.searchInCatalog && ar.mp.catalog.searchInCatalog);
 });
+
+test("Mobile: product rails swipe on phones and become a grid from 640px", () => {
+  const rail = readSrc("src/components/ui/product-rail.tsx");
+  // One list, not two: phones scroll it, sm+ switches the same element to grid.
+  assert.match(rail, /rail-track/);
+  assert.match(rail, /snap-x snap-mandatory/);
+  assert.match(rail, /overflow-x-auto/);
+  assert.match(rail, /sm:grid/);
+  assert.match(rail, /sm:overflow-x-visible/);
+  // Two cards plus a peek — never one card per screen.
+  assert.match(rail, /w-\[45%\]/);
+  assert.match(rail, /shrink-0 snap-start/);
+
+  const home = readSrc("src/app/page.tsx");
+  assert.equal(
+    (home.match(/<ProductRail/g) ?? []).length,
+    4,
+    "homepage: every product section must use the rail",
+  );
+  // Categories scroll horizontally too, and the page never scrolls sideways:
+  // the negative margin only cancels the shell padding.
+  assert.match(home, /rail-track -mx-3 flex snap-x/);
+
+  const card = readSrc("src/components/product-card.tsx");
+  assert.match(card, /aspect-\[4\/3\][^"]*sm:aspect-\[16\/11\]/);
+  assert.match(card, /line-clamp-2/);
+});
+
+test("Mobile: header keeps one user entry point, cart and a reachable theme switch", () => {
+  const header = readSrc("src/components/header.tsx");
+
+  // Account is header-only from lg up; below that the drawer owns it.
+  assert.match(
+    header,
+    /data-testid="header-account"[\s\S]{0,220}?tap hidden[^"]*lg:inline-flex/,
+    "header account must not render below lg",
+  );
+  // Add funds is a drawer action on phones.
+  assert.match(header, /data-testid="header-add-funds"[\s\S]{0,260}?btn-primary tap hidden[^"]*sm:inline-flex/);
+  // Cart stays in the header at every size.
+  assert.match(header, /data-testid="header-cart"/);
+  // Theme toggle lives outside the 2xl-only group, so phones can reach it.
+  const toggleIndex = header.indexOf("<ThemeToggle initialTheme={initialTheme} />");
+  assert.ok(toggleIndex > 0, "theme toggle must render in the header");
+  assert.ok(
+    !header.slice(0, toggleIndex).trimEnd().endsWith("</div>") ||
+      !/hidden items-center gap-1\.5 2xl:flex[\s\S]*LanguageToggle[\s\S]*$/.test(
+        header.slice(0, toggleIndex),
+      ),
+    "theme toggle must not sit inside the 2xl-only cluster",
+  );
+});

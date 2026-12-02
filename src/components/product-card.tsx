@@ -374,7 +374,7 @@ export function ProductCard({
         <div className="relative">
           <Link
             href={`/products/${product.slug}`}
-            className="product-art relative block aspect-[16/11] w-full overflow-hidden border-b border-edge"
+            className="product-art relative block aspect-[4/3] w-full overflow-hidden border-b border-edge sm:aspect-[16/11]"
           >
             {artwork ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -434,7 +434,7 @@ export function ProductCard({
         </div>
 
         {/* Dense Commerce Card Body */}
-        <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-3.5">
+        <div className="flex flex-1 flex-col justify-between p-2 sm:p-3.5">
           <div>
             {/* Category + Compare */}
             <div className="flex items-center justify-between gap-1 text-[0.66rem] text-muted sm:text-[0.7rem]">
@@ -453,7 +453,7 @@ export function ProductCard({
 
             {/* Product Name */}
             <Link href={`/products/${product.slug}`} className="mt-0.5 block">
-              <h3 className="line-clamp-2 min-h-[2.35rem] text-xs font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:min-h-[2.6rem] sm:text-sm">
+              <h3 className="line-clamp-2 min-h-[2.1rem] text-[0.78rem] font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:min-h-[2.6rem] sm:text-sm">
                 {locName(product, locale)}
               </h3>
             </Link>
@@ -474,7 +474,7 @@ export function ProductCard({
 
             {/* Price + Stock Status */}
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="text-base font-black tracking-tight tabular-nums sm:text-lg">
+              <span className="text-[0.95rem] font-black tracking-tight tabular-nums sm:text-lg">
                 {formatCents(product.priceCents, locale)}
               </span>
               <span
@@ -508,7 +508,7 @@ export function ProductCard({
                 type="button"
                 disabled={adding}
                 onClick={handleQuickAdd}
-                className="btn-primary min-h-9 w-full px-2.5 py-1.5 text-[0.72rem] sm:text-xs"
+                className="btn-primary min-h-8 w-full px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:px-2.5 sm:text-xs"
               >
                 {justAdded
                   ? t.add.added
@@ -522,7 +522,7 @@ export function ProductCard({
               <div className="flex items-center gap-1.5">
                 <Link
                   href={`/products/${product.slug}`}
-                  className="btn-secondary min-h-9 flex-1 px-2 py-1.5 text-[0.72rem] sm:text-xs"
+                  className="btn-secondary min-h-8 flex-1 px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:text-xs"
                 >
                   {locale === "ar" ? "التفاصيل" : "Details"}
                 </Link>

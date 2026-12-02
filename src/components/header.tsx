@@ -340,7 +340,7 @@ export function Header({
       >
         {/* Tier 1 — Primary Marketplace Command Header */}
         <div className="mp-header-top">
-          <div className="shell flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-3">
+          <div className="shell flex h-12 items-center justify-between gap-1.5 sm:h-16 sm:gap-3">
             <div className="flex shrink-0 items-center gap-2.5">
               <Link
                 href="/"
@@ -382,15 +382,15 @@ export function Header({
             <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <div className="hidden items-center gap-1.5 2xl:flex">
                 <LanguageToggle />
-                <ThemeToggle initialTheme={initialTheme} />
               </div>
+              <ThemeToggle initialTheme={initialTheme} />
 
               {/* Account / Hello User */}
               <Link
                 href="/account"
                 data-testid="header-account"
                 aria-label={t.nav.account}
-                className="tap rounded-md border border-transparent px-1.5 text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] lg:px-2.5 lg:py-1"
+                className="tap hidden rounded-md border border-transparent px-1.5 text-[color:var(--mp-header-fg)] transition hover:border-[color:var(--mp-header-border)] hover:bg-[color:var(--mp-header-hover)] lg:inline-flex lg:px-2.5 lg:py-1"
               >
                 <span className="hidden text-start leading-tight lg:block">
                   <span className="block max-w-[8.5rem] truncate text-[0.68rem] text-[color:var(--mp-header-muted)]">
@@ -400,17 +400,6 @@ export function Header({
                     {t.mp.header.accountAndLists}
                   </span>
                 </span>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  className="h-5 w-5 lg:hidden"
-                >
-                  <circle cx="10" cy="6.75" r="3.1" />
-                  <path d="M4.2 16.5c1.1-2.8 3.2-4.1 5.8-4.1s4.7 1.3 5.8 4.1" strokeLinecap="round" />
-                </svg>
               </Link>
 
               {/* Orders Shortcut */}
@@ -453,7 +442,7 @@ export function Header({
                 data-testid="header-add-funds"
                 aria-label={addFundsLabel}
                 title={t.walletHub.heroNote}
-                className="btn-primary tap shrink-0 px-2.5 py-2 text-xs sm:px-3"
+                className="btn-primary tap hidden shrink-0 px-2.5 py-2 text-xs sm:inline-flex sm:px-3"
               >
                 <span aria-hidden="true" className="text-sm font-black leading-none">+</span>
                 <span className="hidden whitespace-nowrap sm:inline">{addFundsLabel}</span>
@@ -526,7 +515,7 @@ export function Header({
           </div>
 
           {/* Mobile & Tablet Dedicated Independent Search Row (< lg) */}
-          <div className="shell pb-2.5 lg:hidden">
+          <div className="shell pb-2 lg:hidden">
             <Omnibox />
           </div>
         </div>

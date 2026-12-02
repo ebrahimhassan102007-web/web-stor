@@ -27,14 +27,16 @@ export function SectionHeader({
   isRtl?: boolean;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-edge pb-2.5">
+    <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2 border-b border-edge pb-2 sm:mb-4 sm:gap-3 sm:pb-2.5">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">{title}</h2>
+          <h2 className="text-base font-extrabold tracking-tight sm:text-xl">{title}</h2>
           {badge}
         </div>
-        {subtitle && <p className="mt-0.5 text-xs text-muted sm:text-sm">{subtitle}</p>}
+        {subtitle && (
+          <p className="mt-0.5 hidden text-xs text-muted sm:block sm:text-sm">{subtitle}</p>
+        )}
       </div>
       {actionHref && actionLabel && (
         <Link

@@ -168,6 +168,27 @@ async function main(): Promise<number> {
     if (!hasCatalogueSearch) failures.push("/products rendered no search field");
     if (/best sellers/i.test(catalogue)) failures.push("/products still claims best sellers from review counts");
 
+    // Phone layout contract: product sections are swipe rails (one scroller
+    // each), the catalogue is a two-up grid, and the header carries a single
+    // user entry point plus a reachable theme switch.
+    const home = bodies[0] ?? "";
+    const railCount = (home.match(/class="rail-track/g) ?? []).length;
+    const snapItems = (home.match(/snap-start/g) ?? []).length;
+    results["mobile rails"] = `${railCount} rail(s) / ${snapItems} item(s)`;
+    if (railCount < 3) failures.push(`homepage rendered only ${railCount} swipe rails`);
+    if (snapItems < 8) failures.push(`homepage rails rendered only ${snapItems} items`);
+    if (!/grid-cols-2/.test(catalogue)) failures.push("/products is not a two-up grid");
+    const hasThemeToggle = home.includes('data-testid="theme-toggle"');
+    results["mobile header"] = `theme:${hasThemeToggle ? "ok" : "missing"}`;
+    if (!hasThemeToggle) failures.push("header rendered no theme toggle");
+    // One user entry per viewport: the drawer owns /account on phones, so the
+    // header link must be hidden below lg rather than duplicated.
+    if (!/data-testid="header-account"[^>]{0,400}?\btap hidden\b/.test(home)) {
+      failures.push("header account control is not hidden on phones");
+    }
+    // Cart stays reachable at every width.
+    if (!home.includes('data-testid="header-cart"')) failures.push("header lost the cart link");
+
     // …and the rail must therefore carry the live departments.
     const railLinks = new Set(
       (bodies[0]?.match(/href="\/products\?category=[a-z-]+"/g) ?? []).map((href) => href),
@@ -213,6 +234,7 @@ async function main(): Promise<number> {
 
       // The buy box is the only place the shopper can act: if it stops
       // rendering, the page still returns 200 while nothing can be bought.
+      if (!/rail-track/.test(detail.text)) failures.push("product page lost its related rail");
       const hasBreadcrumb = detail.text.includes('aria-label="Breadcrumb"');
       const hasAddToCart = /add[- ]?to[- ]?cart/i.test(detail.text);
       const hasBuyNow = /buy[- ]?now/i.test(detail.text);
