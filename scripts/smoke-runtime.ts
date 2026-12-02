@@ -264,7 +264,7 @@ async function main(): Promise<number> {
     if (!storedArabic) failures.push("stored Arabic choice did not render RTL");
 
     // Every storefront route must render correctly in both directions.
-    for (const route of ["/products", "/cart", "/checkout", "/login", "/faq"]) {
+    for (const route of ["/products", "/offers", "/cart", "/checkout", "/login", "/register", "/faq"]) {
       const arabic = await request(route, { extraCookies: "evora_locale=ar" });
       const english = await request(route, { extraCookies: "evora_locale=en" });
       const arabicOk =
