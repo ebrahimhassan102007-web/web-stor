@@ -133,6 +133,7 @@ async function main(): Promise<number> {
       throw new Error("no server");
     }
 
+    const bodies: string[] = [];
     for (const path of [
       "/",
       "/products",
@@ -146,8 +147,24 @@ async function main(): Promise<number> {
       const result = await request(path);
       const key = path.split("?")[0] ?? path;
       results[key] = result.status;
+      bodies.push(result.text);
       if (result.status >= 400) failures.push(`${key} -> ${result.status} (${describe(result)})`);
     }
+
+    // A link to a department that does not exist renders an empty catalogue,
+    // which is worse than a 404 — the rail, drawer and footer must only point
+    // at departments the database actually has.
+    const deadSlugs = ["subscriptions", "game-topups", "gift-cards", "software-keys"];
+    const dead = deadSlugs.filter((slug) => bodies.some((html) => html.includes(`category=${slug}`)));
+    results["dead department links"] = dead.length === 0 ? "none" : dead.join(",");
+    if (dead.length > 0) failures.push(`dead department links: ${dead.join(",")}`);
+
+    // …and the rail must therefore carry the live departments.
+    const railLinks = new Set(
+      (bodies[0]?.match(/href="\/products\?category=[a-z-]+"/g) ?? []).map((href) => href),
+    );
+    results["department links"] = railLinks.size;
+    if (railLinks.size < 6) failures.push(`home rendered only ${railLinks.size} department links`);
 
     // Both themes are server-rendered from a cookie: assert each one actually
     // comes back with its own `data-theme`, and that the header renders the
