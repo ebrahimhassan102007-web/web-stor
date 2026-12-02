@@ -20,6 +20,11 @@
  *   npm run ops -- sellers suspend <sellerId> [--reason "..."]
  *   npm run ops -- disputes list [--status open] [--limit 20]
  *   npm run ops -- disputes resolve <disputeId> --action=refund|reject --note "..."
+ *   npm run ops -- transfers list [--status pending] [--limit 20]
+ *   npm run ops -- transfers show <TRF-number>
+ *   npm run ops -- transfers advance <TRF-number> --to=processing --note "..."
+ *   npm run ops -- transfers routes
+ *   npm run ops -- transfers route --source vodafone_cash --destination instapay --bps 100
  *   npm run ops -- vault rotate-keys [--dry-run] [--limit 5000]
  *
  * S-25 removed the web admin UI completely: `/admin` answers `404` to
@@ -37,6 +42,8 @@
  */
 import "dotenv/config";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { canTransition, TRANSFER_STATUSES } from "@/lib/wallet-transfer/state-machine";
+import { isWalletDestination, isWalletSource } from "@/lib/wallet-transfer/wallets";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../src/lib/db/schema";
@@ -67,7 +74,14 @@ function parseArgs(argv: string[]): Args {
       positionals.push(token);
       continue;
     }
-    const name = token.slice(2);
+    const raw = token.slice(2);
+    const eq = raw.indexOf("=");
+    if (eq > 0) {
+      // `--name=value` (documented across the CLI) and `--name value` both work.
+      flags.set(raw.slice(0, eq), raw.slice(eq + 1));
+      continue;
+    }
+    const name = raw;
     const next = argv[index + 1];
     if (next && !next.startsWith("--")) {
       flags.set(name, next);
@@ -160,6 +174,8 @@ async function main(): Promise<void> {
         "  cleanup   [--dry-run] [--limit 500]        bounded ephemeral-state purge",
         "  sellers   list [--status pending] | approve <sellerId> | suspend <sellerId>",
         "  disputes  list [--status open] | resolve <disputeId> --action=refund|reject --note \"...\"",
+        "  transfers list [--status pending] | show <TRF-number> | advance <TRF-number> --to=<status> [--note ...]",
+        "  transfers routes | route --source <wallet> --destination <wallet> [--bps N] [--fixed M] [--min m] [--max m] [--enabled true|false]",
         "  vault     rotate-keys [--dry-run] [--limit 5000]   re-wrap v2 DEKs / upgrade v1 rows",
       ].join("\n"),
     );
@@ -196,6 +212,9 @@ async function main(): Promise<void> {
         break;
       case "vault":
         await vault(db, args);
+        break;
+      case "transfers":
+        await transfers(db, args);
         break;
       default:
         throw new Error(`Unknown command: ${args.command} (run \`npm run ops\` for help)`);
@@ -1044,6 +1063,257 @@ async function vault(db: OpsDb, args: Args): Promise<void> {
     report.skippedMissingKey > 0
       ? "Some rows were skipped: set VAULT_MASTER_KEY_PREVIOUS(_ID) (and FULFILLMENT_ENCRYPTION_KEY for v1) and re-run."
       : "Vault key rotation complete.",
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* wallet transfers                                                    */
+/* ------------------------------------------------------------------ */
+
+type TransferStatus = (typeof TRANSFER_STATUSES)[number];
+
+/**
+ * The ONLY sanctioned path to a terminal transfer state. Every move goes
+ * through the shared state machine (admin role) and a compare-and-set on
+ * the current status, so concurrent transitions cannot double-apply.
+ */
+async function transfers(db: OpsDb, args: Args): Promise<void> {
+  const [sub = "list", ...rest] = args.rest;
+
+  if (sub === "list") {
+    const limit = Math.min(Math.max(flagNumber(args, "limit", 20), 1), 200);
+    const status = flagString(args, "status");
+    if (status && !(TRANSFER_STATUSES as readonly string[]).includes(status)) {
+      throw new Error(`Unknown status "${status}". Use one of: ${TRANSFER_STATUSES.join(", ")}`);
+    }
+    const rows = await db
+      .select({
+        orderNumber: schema.walletTransferOrders.orderNumber,
+        status: schema.walletTransferOrders.status,
+        source: schema.walletTransferOrders.source,
+        destination: schema.walletTransferOrders.destination,
+        amountMinor: schema.walletTransferOrders.amountMinor,
+        feeMinor: schema.walletTransferOrders.feeMinor,
+        totalMinor: schema.walletTransferOrders.totalMinor,
+        reference: schema.walletTransferOrders.paymentReference,
+        createdAt: schema.walletTransferOrders.createdAt,
+      })
+      .from(schema.walletTransferOrders)
+      .where(status ? eq(schema.walletTransferOrders.status, status as TransferStatus) : undefined)
+      .orderBy(desc(schema.walletTransferOrders.createdAt))
+      .limit(limit);
+    table(
+      rows.map((row) => ({
+        ...row,
+        reference: row.reference ?? "-",
+        createdAt: iso(row.createdAt),
+      })),
+    );
+    return;
+  }
+
+  if (sub === "show") {
+    const orderNumber = rest[0];
+    if (!orderNumber) throw new Error("transfers show <TRF-number>");
+    const [order] = await db
+      .select()
+      .from(schema.walletTransferOrders)
+      .where(eq(schema.walletTransferOrders.orderNumber, orderNumber))
+      .limit(1);
+    if (!order) throw new Error("No such transfer.");
+    const [owner] = await db
+      .select({ email: schema.users.email })
+      .from(schema.users)
+      .where(eq(schema.users.id, order.userId))
+      .limit(1);
+    console.log(
+      [
+        `Transfer ${order.orderNumber}  status=${order.status}`,
+        `${order.source} -> ${order.destination}  amount=${order.amountMinor} fee=${order.feeMinor} total=${order.totalMinor} ${order.currency}`,
+        `Reference ${order.paymentReference ?? "-"}  Created ${iso(order.createdAt)}  Updated ${iso(order.updatedAt)}`,
+        `Owner ${owner?.email ?? order.userId}`,
+      ].join("\n"),
+    );
+    console.log("\nHistory");
+    table(
+      (
+        await db
+          .select({
+            at: schema.walletTransferEvents.createdAt,
+            action: schema.walletTransferEvents.action,
+            actor: schema.walletTransferEvents.actorRole,
+            from: schema.walletTransferEvents.fromStatus,
+            to: schema.walletTransferEvents.toStatus,
+            detail: schema.walletTransferEvents.detail,
+          })
+          .from(schema.walletTransferEvents)
+          .where(eq(schema.walletTransferEvents.orderId, order.id))
+          .orderBy(asc(schema.walletTransferEvents.createdAt))
+      ).map((row) => ({
+        at: iso(row.at),
+        action: row.action,
+        actor: row.actor,
+        from: row.from ?? "-",
+        to: row.to ?? "-",
+        detail: row.detail ?? "-",
+      })),
+    );
+    return;
+  }
+
+  if (sub === "advance") {
+    const orderNumber = rest[0];
+    if (!orderNumber) {
+      throw new Error('transfers advance <TRF-number> --to=<status> [--note "..."]');
+    }
+    const to = flagString(args, "to");
+    if (!to || !(TRANSFER_STATUSES as readonly string[]).includes(to)) {
+      throw new Error(`--to must be one of: ${TRANSFER_STATUSES.join(", ")}`);
+    }
+    const note = flagString(args, "note")?.slice(0, 240) ?? null;
+
+    const [order] = await db
+      .select()
+      .from(schema.walletTransferOrders)
+      .where(eq(schema.walletTransferOrders.orderNumber, orderNumber))
+      .limit(1);
+    if (!order) throw new Error("No such transfer.");
+    const from = order.status as TransferStatus;
+    const target = to as TransferStatus;
+    if (!canTransition(from, target, "admin")) {
+      throw new Error(
+        `Cannot move ${orderNumber} from "${from}" to "${target}". Terminal states are frozen; check the state machine.`,
+      );
+    }
+
+    const [updated] = await db
+      .update(schema.walletTransferOrders)
+      .set({ status: target })
+      .where(
+        and(
+          eq(schema.walletTransferOrders.id, order.id),
+          eq(schema.walletTransferOrders.status, from),
+        ),
+      )
+      .returning({ id: schema.walletTransferOrders.id });
+    if (!updated) {
+      throw new Error(`Transfer ${orderNumber} changed concurrently; re-run to see its current state.`);
+    }
+
+    await db.insert(schema.walletTransferEvents).values({
+      orderId: order.id,
+      action: "status_advanced",
+      actorRole: "admin",
+      fromStatus: from,
+      toStatus: target,
+      detail: note ?? "",
+    });
+    console.log(`Transfer ${orderNumber}: ${from} -> ${target}.`);
+    return;
+  }
+
+  if (sub === "routes") {
+    const rows = await db
+      .select()
+      .from(schema.walletTransferRoutes)
+      .orderBy(
+        asc(schema.walletTransferRoutes.source),
+        asc(schema.walletTransferRoutes.destination),
+      );
+    table(
+      rows.map((row) => ({
+        source: row.source,
+        destination: row.destination,
+        bps: row.feePercentBps,
+        fixed: row.feeFixedMinor,
+        minMinor: row.minAmountMinor,
+        maxMinor: row.maxAmountMinor,
+        active: row.active,
+        updatedAt: iso(row.updatedAt),
+      })),
+    );
+    return;
+  }
+
+  if (sub === "route") {
+    const source = flagString(args, "source");
+    const destination = flagString(args, "destination");
+    if (!source || !destination) {
+      throw new Error(
+        "transfers route --source <wallet> --destination <wallet> [--bps N] [--fixed M] [--min minor] [--max minor] [--enabled true|false]",
+      );
+    }
+    if (!isWalletSource(source)) {
+      throw new Error(`Unknown source wallet "${source}".`);
+    }
+    if (!isWalletDestination(destination)) {
+      throw new Error(`Unknown destination "${destination}".`);
+    }
+
+    const patch: Partial<typeof schema.walletTransferRoutes.$inferInsert> = {};
+    if (args.flags.has("bps")) {
+      const bps = flagNumber(args, "bps", -1);
+      if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) {
+        throw new Error("--bps must be an integer between 0 and 10000 (10000 = 100%).");
+      }
+      patch.feePercentBps = bps;
+    }
+    if (args.flags.has("fixed")) {
+      const fixed = flagNumber(args, "fixed", -1);
+      if (!Number.isInteger(fixed) || fixed < 0) throw new Error("--fixed must be >= 0 (EGP minor units).");
+      patch.feeFixedMinor = fixed;
+    }
+    if (args.flags.has("min")) {
+      const min = flagNumber(args, "min", -1);
+      if (!Number.isInteger(min) || min < 100) throw new Error("--min must be >= 100 (EGP minor units).");
+      patch.minAmountMinor = min;
+    }
+    if (args.flags.has("max")) {
+      const max = flagNumber(args, "max", -1);
+      if (!Number.isInteger(max) || max < 100) throw new Error("--max must be >= 100 (EGP minor units).");
+      patch.maxAmountMinor = max;
+    }
+    if (args.flags.has("enabled")) {
+      const enabled = flagString(args, "enabled");
+      if (enabled !== "true" && enabled !== "false") {
+        throw new Error("--enabled must be true or false.");
+      }
+      patch.active = enabled === "true";
+    }
+    if (Object.keys(patch).length === 0) {
+      throw new Error("Nothing to change: pass at least one of --bps --fixed --min --max --enabled.");
+    }
+
+    const [existing] = await db
+      .select()
+      .from(schema.walletTransferRoutes)
+      .where(
+        and(
+          eq(schema.walletTransferRoutes.source, source),
+          eq(schema.walletTransferRoutes.destination, destination),
+        ),
+      )
+      .limit(1);
+    if (!existing) throw new Error("No such route (see `transfers routes`).");
+    const nextMin = patch.minAmountMinor ?? existing.minAmountMinor;
+    const nextMax = patch.maxAmountMinor ?? existing.maxAmountMinor;
+    if (nextMin > nextMax) throw new Error("--min must not exceed --max.");
+
+    await db
+      .update(schema.walletTransferRoutes)
+      .set(patch)
+      .where(
+        and(
+          eq(schema.walletTransferRoutes.source, source),
+          eq(schema.walletTransferRoutes.destination, destination),
+        ),
+      );
+    console.log(`Route ${source} -> ${destination} updated.`);
+    return;
+  }
+
+  throw new Error(
+    `Unknown transfers subcommand "${sub}". Use list | show | advance | routes | route`,
   );
 }
 
