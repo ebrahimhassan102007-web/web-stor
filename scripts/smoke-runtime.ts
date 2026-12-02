@@ -49,9 +49,19 @@ type Result = { status: number; payload: Record<string, unknown> | null; text: s
 
 async function request(
   path: string,
-  options: { method?: string; body?: unknown; csrf?: string; extraCookies?: string } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    csrf?: string;
+    extraCookies?: string;
+    extraHeaders?: Record<string, string>;
+  } = {},
 ): Promise<Result> {
-  const headers: Record<string, string> = { origin: ORIGIN, accept: "text/html,application/json" };
+  const headers: Record<string, string> = {
+    origin: ORIGIN,
+    accept: "text/html,application/json",
+    ...options.extraHeaders,
+  };
   const cookies = [cookieHeader(), options.extraCookies].filter(Boolean).join("; ");
   if (cookies) headers.cookie = cookies;
   if (options.body !== undefined) headers["content-type"] = "application/json";
@@ -209,6 +219,50 @@ async function main(): Promise<number> {
     const headerChrome = dark.text.includes("mp-header-top") && dark.text.includes("mp-search-shell");
     results["header chrome"] = headerChrome ? "ok" : "missing";
     if (!headerChrome) failures.push("header chrome did not render");
+
+    // Locale: the store opens in Arabic/RTL for a first visit even when the
+    // browser asks for English, and a stored choice survives every direction.
+    const noChoice = await request("/", {
+      extraHeaders: { "accept-language": "en-US,en;q=0.9" },
+    });
+    const storedEn = await request("/", {
+      extraCookies: "evora_locale=en",
+      extraHeaders: { "accept-language": "ar-EG,ar;q=0.9" },
+    });
+    const storedAr = await request("/", {
+      extraCookies: "evora_locale=ar",
+      extraHeaders: { "accept-language": "en-US" },
+    });
+    const defaultsToArabic =
+      noChoice.status === 200 &&
+      noChoice.text.includes('lang="ar"') &&
+      noChoice.text.includes('dir="rtl"');
+    const storedEnglish =
+      storedEn.status === 200 &&
+      storedEn.text.includes('lang="en"') &&
+      storedEn.text.includes('dir="ltr"');
+    const storedArabic =
+      storedAr.status === 200 &&
+      storedAr.text.includes('lang="ar"') &&
+      storedAr.text.includes('dir="rtl"');
+    results["locale first visit (en browser)"] = defaultsToArabic ? "ar/rtl" : "FAIL";
+    results["locale stored choice"] = `${storedEnglish ? "en/ltr" : "en:FAIL"}/${storedArabic ? "ar/rtl" : "ar:FAIL"}`;
+    if (!defaultsToArabic) failures.push("first visit did not render Arabic (RTL)");
+    if (!storedEnglish) failures.push("stored English choice did not render LTR");
+    if (!storedArabic) failures.push("stored Arabic choice did not render RTL");
+
+    // Every storefront route must render correctly in both directions.
+    for (const route of ["/products", "/cart", "/checkout", "/login", "/faq"]) {
+      const arabic = await request(route, { extraCookies: "evora_locale=ar" });
+      const english = await request(route, { extraCookies: "evora_locale=en" });
+      const arabicOk =
+        arabic.status === 200 && arabic.text.includes('lang="ar"') && arabic.text.includes('dir="rtl"');
+      const englishOk =
+        english.status === 200 && english.text.includes('lang="en"') && english.text.includes('dir="ltr"');
+      results[`${route} ar/en`] = `${arabicOk ? "ar" : "ar:FAIL"}/${englishOk ? "en" : "en:FAIL"}`;
+      if (!arabicOk) failures.push(`${route} did not render Arabic (RTL)`);
+      if (!englishOk) failures.push(`${route} did not render English (LTR)`);
+    }
 
     const health = await request("/api/health");
     const healthData = (health.payload?.data ?? {}) as { database?: string };

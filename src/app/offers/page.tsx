@@ -25,7 +25,7 @@ export default async function OffersPage() {
             { label: t.nav.home, href: "/" },
             { label: t.mp.nav.deals },
           ]}
-          ariaLabel="Breadcrumb"
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         <div className="hero-shell p-5 sm:p-6">

@@ -591,6 +591,11 @@ const en = {
     listingsCount: "{count} listing(s)",
     activeCount: "{count} published",
   },
+  a11y: {
+    breadcrumb: "Breadcrumb",
+    progress: "Progress",
+    viewMode: "View mode",
+  },
   notFound: {
     title: "Page not found",
     text: "The page you requested does not exist or has been moved.",
@@ -1418,6 +1423,11 @@ const ar: Dict = {
     encryptionNote: "الأكواد تتخزن مشفّرة فوراً بمغلف مفتاحين لكل سجل، والمكرر بيترفض قبل أي تخزين.",
     listingsCount: "{count} منتج",
     activeCount: "{count} منشور",
+  },
+  a11y: {
+    breadcrumb: "مسار التنقل",
+    progress: "مراحل الطلب",
+    viewMode: "طريقة العرض",
   },
   notFound: {
     title: "الصفحة غير موجودة",

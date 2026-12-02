@@ -221,6 +221,7 @@ export default async function OrdersPage({
             { label: t.nav.account, href: "/account" },
             { label: t.mp.orders.centerTitle },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         <div className="flex flex-wrap items-end justify-between gap-3">

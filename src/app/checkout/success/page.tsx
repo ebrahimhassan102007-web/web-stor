@@ -37,7 +37,7 @@ export default async function CheckoutSuccessPage({
 
   return (
     <div className="shell max-w-3xl py-8 sm:py-12 space-y-6">
-      <StepIndicator steps={steps} currentStep={5} />
+      <StepIndicator steps={steps} currentStep={5} ariaLabel={t.a11y.progress} />
 
       <div className="mp-card p-6 sm:p-10">
         <div className="flex items-center gap-3">

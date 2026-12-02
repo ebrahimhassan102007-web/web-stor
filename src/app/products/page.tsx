@@ -49,7 +49,7 @@ export default async function ProductsPage({
 
   return (
     <div className="shell py-5 sm:py-7">
-      <BreadcrumbNav items={breadcrumbItems} ariaLabel="Breadcrumb" />
+      <BreadcrumbNav items={breadcrumbItems} ariaLabel={t.a11y.breadcrumb} />
 
       <div className="mb-3 sm:mb-4">
         <h1 className="text-lg font-extrabold tracking-tight sm:text-2xl">

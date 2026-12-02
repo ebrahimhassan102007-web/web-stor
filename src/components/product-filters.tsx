@@ -569,7 +569,7 @@ export function ProductCatalogToolbar({
 
             <div
               role="group"
-              aria-label="View mode"
+              aria-label={t.a11y.viewMode}
               className="inline-flex rounded-md border border-edge bg-raised p-0.5"
             >
               <button
