@@ -42,6 +42,7 @@ test("fresh migration is explicit, complete, and idempotent", async () => {
       [
         "apply", "apply", "apply", "apply", "apply", "apply",
         "apply", "apply", "apply", "apply", "apply", "apply",
+        "apply",
       ],
     );
     assert.equal((await tableNames(client)).length, 0, "dry run must not create tables");
@@ -60,6 +61,7 @@ test("fresh migration is explicit, complete, and idempotent", async () => {
       "0009_security_threat_shield",
       "0010_marketplace_sellers_disputes_and_vault_v2",
       "0011_rls_and_privilege_hardening",
+      "0012_wallet_transfers",
     ]);
     assert.deepEqual(first.adopted, []);
     assert.deepEqual(await tableNames(client), [
@@ -90,6 +92,9 @@ test("fresh migration is explicit, complete, and idempotent", async () => {
       "users",
       "wallet_accounts",
       "wallet_ledger",
+      "wallet_transfer_events",
+      "wallet_transfer_orders",
+      "wallet_transfer_routes",
     ]);
 
     await client.query(
@@ -98,7 +103,7 @@ test("fresh migration is explicit, complete, and idempotent", async () => {
     const second = await migrateDatabase({ client: asMigrationClient(client) });
     assert.deepEqual(second.applied, []);
     assert.deepEqual(second.adopted, []);
-    assert.equal(second.unchanged.length, 12);
+    assert.equal(second.unchanged.length, 13);
     const preserved = await client.query<{ name: string }>(
       "SELECT name FROM categories WHERE slug = 'custom-category'",
     );
@@ -150,6 +155,7 @@ test("existing 0000 storefront is adopted without replaying CREATE TABLE and pre
       [
         "adopt", "apply", "apply", "apply", "apply", "apply",
         "apply", "apply", "apply", "apply", "apply", "apply",
+        "apply",
       ],
     );
 
@@ -170,6 +176,7 @@ test("existing 0000 storefront is adopted without replaying CREATE TABLE and pre
       "0009_security_threat_shield",
       "0010_marketplace_sellers_disputes_and_vault_v2",
       "0011_rls_and_privilege_hardening",
+      "0012_wallet_transfers",
     ]);
 
     const preserved = await client.query<{
@@ -225,6 +232,7 @@ test("an already-shaped but untracked schema requires adoption and never duplica
       "0009_security_threat_shield",
       "0010_marketplace_sellers_disputes_and_vault_v2",
       "0011_rls_and_privilege_hardening",
+      "0012_wallet_transfers",
     ]);
     assert.equal(result.adopted.length, 3);
     const count = await client.query<{ count: string }>(

@@ -112,6 +112,9 @@ test("the clean PostgreSQL schema includes storefront and authentication tables"
       "users",
       "wallet_accounts",
       "wallet_ledger",
+      "wallet_transfer_events",
+      "wallet_transfer_orders",
+      "wallet_transfer_routes",
     ],
   );
 

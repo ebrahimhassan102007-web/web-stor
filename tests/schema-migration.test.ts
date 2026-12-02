@@ -51,6 +51,9 @@ test("a clean embedded PostgreSQL database applies all migrations and additive s
         "users",
         "wallet_accounts",
         "wallet_ledger",
+        "wallet_transfer_events",
+        "wallet_transfer_orders",
+        "wallet_transfer_routes",
       ],
     );
 
