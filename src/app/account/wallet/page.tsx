@@ -176,6 +176,24 @@ export default async function WalletPage({
         </div>
       </section>
 
+      {/* Wallet transfers — one active request at a time (server-enforced). */}
+      <section id="transfers" className="mp-card scroll-mt-28 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-extrabold">{t.transfer.title}</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
+              {t.transfer.subtitle}
+            </p>
+          </div>
+          <Link
+            href="/account/wallet/transfers"
+            className="btn-primary shrink-0 px-4 py-2.5 text-xs sm:text-sm"
+          >
+            {t.transfer.openTransfer} →
+          </Link>
+        </div>
+      </section>
+
       {/* Immutable Transaction History Ledger */}
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">

@@ -179,6 +179,73 @@ export default async function HomePage() {
       </section>
 
       {/* ================================================================ */}
+      {/* A2. TOP-LEVEL DEPARTMENTS (Digital Store / Wallet / Products)    */}
+      {/* ================================================================ */}
+      <section aria-labelledby="home-departments">
+        <SectionHeader
+          title={<span id="home-departments">{t.mp.home.departmentsTitle}</span>}
+          subtitle={t.mp.home.departmentsSubtitle}
+          actionHref="/products"
+          actionLabel={t.home.viewAll}
+          isRtl={isRtl}
+        />
+        <Reveal>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                key: "digital",
+                icon: "🎮",
+                title: t.mp.home.departmentsDigitalTitle,
+                desc: t.mp.home.departmentsDigitalDesc,
+                href: "/products",
+              },
+              {
+                key: "wallet",
+                icon: "👛",
+                title: t.mp.home.departmentsWalletTitle,
+                desc: t.mp.home.departmentsWalletDesc,
+                href: "/account/wallet",
+              },
+              {
+                key: "products",
+                icon: "📦",
+                title: t.mp.home.departmentsProductsTitle,
+                desc: t.mp.home.departmentsProductsDesc,
+                href: "/products",
+              },
+            ].map((dept) => (
+              <li key={dept.key} className="min-w-0">
+                <Link
+                  href={dept.href}
+                  data-testid={`department-${dept.key}`}
+                  className="mp-card lift group flex h-full min-w-0 flex-col justify-between p-4"
+                >
+                  <div>
+                    <span
+                      aria-hidden="true"
+                      className="grid h-11 w-11 place-items-center rounded-lg border border-edge bg-raised text-xl transition-transform duration-[var(--dur-card)] ease-[var(--ease-luxe)] group-hover:scale-105 group-active:scale-95 sm:h-12 sm:w-12 sm:text-2xl"
+                    >
+                      {dept.icon}
+                    </span>
+                    <h3 className="mt-3 text-sm font-extrabold group-hover:text-primary sm:text-base">
+                      {dept.title}
+                    </h3>
+                    <p className="mt-1 text-[0.7rem] leading-relaxed text-muted sm:text-xs">
+                      {dept.desc}
+                    </p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary">
+                    <span>{t.mp.home.departmentsCta}</span>
+                    <span aria-hidden="true">{isRtl ? "←" : "→"}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+      </section>
+
+      {/* ================================================================ */}
       {/* B. CATEGORIES GRID                                               */}
       {/* ================================================================ */}
       <section aria-labelledby="home-categories">
