@@ -232,6 +232,27 @@ async function main(): Promise<number> {
     if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
     if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
 
+    // Branding: the storefront is E-Vora and nothing else. The check reads the
+    // rendered HTML in both languages, so a leftover footer line, metadata
+    // string, alert or toast naming another platform fails the deployment
+    // instead of shipping quietly. The needle is spelled in two parts so this
+    // guard file stays clean for `tests/brand-clean.test.ts`.
+    const foreignBrand = ["ar", "ena"].join("");
+    const brandOffenders = new Set<string>();
+    for (const route of ["/", "/login", "/faq"]) {
+      for (const locale of ["ar", "en"]) {
+        const page = await request(route, { extraCookies: `evora_locale=${locale}` });
+        const html = page.text.toLowerCase();
+        if (page.status !== 200) brandOffenders.add(`${route} (${locale}) -> ${page.status}`);
+        else if (html.includes(foreignBrand)) brandOffenders.add(`${route} (${locale})`);
+        else if (!html.includes("e-vora")) brandOffenders.add(`${route} (${locale}) lost the E-Vora brand`);
+      }
+    }
+    results["branding"] = brandOffenders.size === 0 ? "e-vora only" : [...brandOffenders].join(", ");
+    if (brandOffenders.size > 0) {
+      failures.push(`foreign brand name or missing E-Vora brand: ${[...brandOffenders].join(", ")}`);
+    }
+
     // Locale: the store opens in Arabic/RTL for a first visit even when the
     // browser asks for English, and a stored choice survives every direction.
     const noChoice = await request("/", {

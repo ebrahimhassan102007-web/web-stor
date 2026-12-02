@@ -3,7 +3,7 @@
 **Scope:** presentation only. No API route, server action, database query, auth rule, cart/checkout behaviour, price, product record or payment setting was modified.
 
 - Branch: `arena/6bbbf7ed-web-stor` (this session's fixed branch; PR #19 was merged before this work started, so this is a clean follow-up branch state).
-- Preview: local `next dev` on `0.0.0.0:3000` (catalogue preview mode — no `DATABASE_URL`, read-only seeded catalogue), exposed as the Arena live preview.
+- Preview: local `next dev` on `0.0.0.0:3000` (catalogue preview mode — no `DATABASE_URL`, read-only seeded catalogue), exposed as a live preview.
 
 ---
 

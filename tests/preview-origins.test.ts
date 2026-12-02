@@ -16,7 +16,7 @@ test("the canonical origin and the deployment hostnames are all accepted", () =>
   const env = {
     APP_ORIGIN: "https://web-stor-preview.vercel.app",
     VERCEL_URL: "web-stor-preview-7b4dsf5bb-ebrahim24.vercel.app",
-    VERCEL_BRANCH_URL: "web-stor-preview-git-arena-35704321-web-stor-ebrahim24.vercel.app",
+    VERCEL_BRANCH_URL: "web-stor-preview-git-preview-1f2e3d-web-stor-ebrahim24.vercel.app",
     VERCEL_PROJECT_PRODUCTION_URL: "web-stor-preview.vercel.app",
   };
 
@@ -27,7 +27,7 @@ test("the canonical origin and the deployment hostnames are all accepted", () =>
   );
   assert.equal(
     isAllowedOrigin(
-      "https://web-stor-preview-git-arena-35704321-web-stor-ebrahim24.vercel.app",
+      "https://web-stor-preview-git-preview-1f2e3d-web-stor-ebrahim24.vercel.app",
       env,
     ),
     true,
