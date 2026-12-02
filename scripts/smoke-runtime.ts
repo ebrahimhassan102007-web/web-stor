@@ -160,6 +160,14 @@ async function main(): Promise<number> {
     results["dead department links"] = dead.length === 0 ? "none" : dead.join(",");
     if (dead.length > 0) failures.push(`dead department links: ${dead.join(",")}`);
 
+    // The catalogue offers its own search box (same `q` filter as the header)
+    // and must not label a review-count sort as sales volume.
+    const catalogue = bodies[1] ?? "";
+    const hasCatalogueSearch = catalogue.includes('id="catalog-search"');
+    results["catalogue search"] = hasCatalogueSearch ? "ok" : "missing";
+    if (!hasCatalogueSearch) failures.push("/products rendered no search field");
+    if (/best sellers/i.test(catalogue)) failures.push("/products still claims best sellers from review counts");
+
     // …and the rail must therefore carry the live departments.
     const railLinks = new Set(
       (bodies[0]?.match(/href="\/products\?category=[a-z-]+"/g) ?? []).map((href) => href),
@@ -202,6 +210,16 @@ async function main(): Promise<number> {
       const detail = await request(`/products/${slug}`);
       results["/products/[slug]"] = detail.status;
       if (detail.status >= 400) failures.push(`product detail -> ${detail.status}`);
+
+      // The buy box is the only place the shopper can act: if it stops
+      // rendering, the page still returns 200 while nothing can be bought.
+      const hasBreadcrumb = detail.text.includes('aria-label="Breadcrumb"');
+      const hasAddToCart = /add[- ]?to[- ]?cart/i.test(detail.text);
+      const hasBuyNow = /buy[- ]?now/i.test(detail.text);
+      results["pdp buy box"] = `breadcrumb:${hasBreadcrumb ? "ok" : "no"} cart:${hasAddToCart ? "ok" : "no"} buy:${hasBuyNow ? "ok" : "no"}`;
+      if (!hasBreadcrumb) failures.push("product page rendered no breadcrumb");
+      if (!hasAddToCart) failures.push("product page rendered no add-to-cart action");
+      if (!hasBuyNow) failures.push("product page rendered no buy-now action");
       // The card hands its id to the client component; read it the same way the
       // browser receives it instead of trusting a test-only shortcut.
       pageProductId = detail.text.match(
