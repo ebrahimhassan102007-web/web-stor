@@ -10,7 +10,7 @@
  *
  * The platform tells the deployment which hostnames are its own, so those are
  * accepted too. Matching is exact: a look-alike host such as
- * `web-stor-preview.attacker.vercel.app` is never accepted, and nothing outside
+ * `evora-preview.attacker.vercel.app` is never accepted, and nothing outside
  * a `VERCEL_*` value or `APP_ORIGIN` is trusted.
  */
 

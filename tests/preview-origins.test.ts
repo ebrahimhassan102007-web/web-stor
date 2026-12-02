@@ -14,20 +14,20 @@ import {
 
 test("the canonical origin and the deployment hostnames are all accepted", () => {
   const env = {
-    APP_ORIGIN: "https://web-stor-preview.vercel.app",
-    VERCEL_URL: "web-stor-preview-7b4dsf5bb-ebrahim24.vercel.app",
-    VERCEL_BRANCH_URL: "web-stor-preview-git-preview-1f2e3d-web-stor-ebrahim24.vercel.app",
-    VERCEL_PROJECT_PRODUCTION_URL: "web-stor-preview.vercel.app",
+    APP_ORIGIN: "https://evora-preview.vercel.app",
+    VERCEL_URL: "evora-preview-7b4dsf5bb-ebrahim24.vercel.app",
+    VERCEL_BRANCH_URL: "evora-preview-git-preview-1f2e3d-ebrahim24.vercel.app",
+    VERCEL_PROJECT_PRODUCTION_URL: "evora-preview.vercel.app",
   };
 
-  assert.equal(isAllowedOrigin("https://web-stor-preview.vercel.app", env), true);
+  assert.equal(isAllowedOrigin("https://evora-preview.vercel.app", env), true);
   assert.equal(
-    isAllowedOrigin("https://web-stor-preview-7b4dsf5bb-ebrahim24.vercel.app", env),
+    isAllowedOrigin("https://evora-preview-7b4dsf5bb-ebrahim24.vercel.app", env),
     true,
   );
   assert.equal(
     isAllowedOrigin(
-      "https://web-stor-preview-git-preview-1f2e3d-web-stor-ebrahim24.vercel.app",
+      "https://evora-preview-git-preview-1f2e3d-ebrahim24.vercel.app",
       env,
     ),
     true,
@@ -36,17 +36,17 @@ test("the canonical origin and the deployment hostnames are all accepted", () =>
 
 test("only exactly known hostnames pass — no suffix or look-alike matching", () => {
   const env = {
-    APP_ORIGIN: "https://web-stor-preview.vercel.app",
-    VERCEL_URL: "web-stor-preview-7b4dsf5bb-ebrahim24.vercel.app",
+    APP_ORIGIN: "https://evora-preview.vercel.app",
+    VERCEL_URL: "evora-preview-7b4dsf5bb-ebrahim24.vercel.app",
   };
 
   for (const origin of [
     "https://evil.vercel.app",
-    "https://web-stor-preview.attacker.vercel.app",
-    "https://web-stor-preview-7b4dsf5bb-ebrahim24.vercel.app.evil.com",
-    "http://web-stor-preview.vercel.app",
-    "https://web-stor-preview.vercel.app:8443",
-    "https://web-stor-preview.vercel.app/path",
+    "https://evora-preview.attacker.vercel.app",
+    "https://evora-preview-7b4dsf5bb-ebrahim24.vercel.app.evil.com",
+    "http://evora-preview.vercel.app",
+    "https://evora-preview.vercel.app:8443",
+    "https://evora-preview.vercel.app/path",
   ]) {
     assert.equal(isAllowedOrigin(origin, env), false, origin);
   }

@@ -23,6 +23,8 @@ import path from "node:path";
 
 const cwd = process.cwd();
 const FORBIDDEN = ["ar", "ena"].join("");
+/** The project's previous name, in every spelling it was written in. */
+const LEGACY = new RegExp(["we", "b[ _-]?stor"].join(""), "i");
 
 const SKIP_DIRS = new Set([
   "node_modules",
@@ -72,6 +74,21 @@ test("no file in the shipped source names a foreign platform brand", () => {
   assert.deepEqual(offenders, [], `brand name found in:\n${offenders.join("\n")}`);
 });
 
+test("no file in the shipped source carries the previous brand name", () => {
+  const offenders: string[] = [];
+
+  for (const file of walk(cwd)) {
+    const text = readFileSync(file, "utf8");
+    const hit = LEGACY.exec(text);
+    if (hit) {
+      const line = text.slice(0, hit.index).split("\n").length;
+      offenders.push(`${path.relative(cwd, file)}:${line}`);
+    }
+  }
+
+  assert.deepEqual(offenders, [], `previous brand name found in:\n${offenders.join("\n")}`);
+});
+
 test("the brand that does ship is E-Vora, everywhere it is declared", () => {
   const layout = readFileSync(path.join(cwd, "src/app/layout.tsx"), "utf8");
   assert.match(layout, /applicationName: "E-Vora"/);
@@ -87,4 +104,9 @@ test("the runtime smoke keeps its own branding assertion", () => {
   const smoke = readFileSync(path.join(cwd, "scripts/smoke-runtime.ts"), "utf8");
   assert.match(smoke, /results\["branding"\]/, "the smoke must report a branding result");
   assert.match(smoke, /foreign brand name/, "the smoke must fail a deployment that leaks a brand name");
+  assert.match(
+    smoke,
+    /results\["legacy brand"\]/,
+    "the smoke must report whether the previous name is still rendered",
+  );
 });

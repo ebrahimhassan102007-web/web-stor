@@ -13,7 +13,7 @@
  *  1. `NODE_ENV` is not `production`.
  *  2. The URL is a PostgreSQL URL with an explicit host.
  *  3. The database name ends with the strict suffix `_test`
- *     (`webstor` / `test` / `webstor_backup_test2` are all rejected).
+ *     (`evora` / `test` / `evora_backup_test2` are all rejected).
  *  4. The **effective** host — the one node-postgres will actually connect to —
  *     is loopback/local. Remote hosts are rejected **by default** because a
  *     shared/staging database may contain data that matters. Loopback means a
@@ -31,7 +31,7 @@
  * differ from `URL`:
  *
  *  - a `?host=` query parameter **overrides** the URI authority host
- *    (`postgres://me@localhost:5432/webstor_test?host=db.example.com` really
+ *    (`postgres://me@localhost:5432/evora_test?host=db.example.com` really
  *    connects to `db.example.com`);
  *  - repeated `host` parameters are applied in order, so the **last** one wins
  *    (`?host=localhost&host=db.example.com` connects to `db.example.com`);
@@ -88,7 +88,7 @@ export type TestDatabaseTarget = {
   readonly hostSource: "authority" | "query" | "unix-socket";
   /** True when an explicit opt-in was required and supplied. */
   readonly remote: boolean;
-  /** Credential-free description, e.g. `127.0.0.1:5432/webstor_test`. */
+  /** Credential-free description, e.g. `127.0.0.1:5432/evora_test`. */
   readonly label: string;
 };
 

@@ -232,25 +232,60 @@ async function main(): Promise<number> {
     if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
     if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
 
-    // Branding: the storefront is E-Vora and nothing else. The check reads the
-    // rendered HTML in both languages, so a leftover footer line, metadata
-    // string, alert or toast naming another platform fails the deployment
-    // instead of shipping quietly. The needle is spelled in two parts so this
-    // guard file stays clean for `tests/brand-clean.test.ts`.
+    // Branding: the storefront ships as E-Vora and nothing else — no foreign
+    // platform name, and no trace of the name the project used to carry. The
+    // check reads the rendered HTML in both languages, so a leftover footer
+    // line, metadata string, alert or toast fails the deployment instead of
+    // shipping quietly. Needles are spelled in parts so this guard file stays
+    // clean for `tests/brand-clean.test.ts`. Absolute URLs are stripped before
+    // the legacy check: the deployment hostname is an internal identifier we
+    // deliberately do not rename.
     const foreignBrand = ["ar", "ena"].join("");
+    const legacyBrand = new RegExp(["we", "b[ _-]?stor"].join(""), "i");
     const brandOffenders = new Set<string>();
+    const legacyOffenders = new Set<string>();
     for (const route of ["/", "/login", "/faq"]) {
       for (const locale of ["ar", "en"]) {
         const page = await request(route, { extraCookies: `evora_locale=${locale}` });
+        const label = `${route} (${locale})`;
         const html = page.text.toLowerCase();
-        if (page.status !== 200) brandOffenders.add(`${route} (${locale}) -> ${page.status}`);
-        else if (html.includes(foreignBrand)) brandOffenders.add(`${route} (${locale})`);
-        else if (!html.includes("e-vora")) brandOffenders.add(`${route} (${locale}) lost the E-Vora brand`);
+        if (page.status !== 200) {
+          brandOffenders.add(`${label} -> ${page.status}`);
+          continue;
+        }
+        if (html.includes(foreignBrand)) brandOffenders.add(label);
+        if (!html.includes("e-vora")) brandOffenders.add(`${label} lost the E-Vora brand`);
+
+        const visibleText = page.text.replace(/https?:\/\/[^\s"'<>\\]+/g, "");
+        if (legacyBrand.test(visibleText)) legacyOffenders.add(label);
+
+        const title = page.text.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+        if (legacyBrand.test(title)) legacyOffenders.add(`${label} <title>`);
+
+        // Recorded, not guessed: only fails when the tag is present and wrong.
+        const siteName = page.text.match(/og:site_name[^>]*content="([^"]*)"/i)?.[1];
+        if (siteName && !/^e-?vora$/i.test(siteName.trim())) {
+          brandOffenders.add(`${label} og:site_name=${siteName}`);
+        }
       }
     }
+
+    const manifestRes = await request("/manifest.webmanifest");
+    const manifestText = manifestRes.text.replace(/\s+/g, "");
+    const manifestBrandOk =
+      manifestRes.status === 200 &&
+      manifestText.includes('"name":"E-Vora"') &&
+      manifestText.includes('"short_name":"E-Vora"') &&
+      !legacyBrand.test(manifestText);
+    if (!manifestBrandOk) brandOffenders.add("manifest.webmanifest");
+
     results["branding"] = brandOffenders.size === 0 ? "e-vora only" : [...brandOffenders].join(", ");
+    results["legacy brand"] = legacyOffenders.size === 0 ? "absent" : [...legacyOffenders].join(", ");
     if (brandOffenders.size > 0) {
       failures.push(`foreign brand name or missing E-Vora brand: ${[...brandOffenders].join(", ")}`);
+    }
+    if (legacyOffenders.size > 0) {
+      failures.push(`legacy brand name still rendered: ${[...legacyOffenders].join(", ")}`);
     }
 
     // Locale: the store opens in Arabic/RTL for a first visit even when the
