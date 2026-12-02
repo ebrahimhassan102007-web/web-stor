@@ -23,7 +23,13 @@ const DEPLOYMENT_HOST_VARIABLES = [
   "VERCEL_PROJECT_PRODUCTION_URL",
 ] as const;
 
-/** A configured origin, or null when it is not a bare https origin. */
+/**
+ * A configured origin, or null when it is not usable: https everywhere,
+ * plus plain http for loopback hosts only (`http://localhost:3100`) — the
+ * standard local/CI origin, which browsers treat as a secure context and
+ * which would otherwise make every sign-in and checkout POST fail with a
+ * CSRF rejection under `next start`.
+ */
 export function normalizeOrigin(value: string | undefined): string | null {
   if (!value) return null;
   try {
@@ -33,12 +39,15 @@ export function normalizeOrigin(value: string | undefined): string | null {
       parsed.password ||
       parsed.pathname !== "/" ||
       parsed.search ||
-      parsed.hash ||
-      parsed.protocol !== "https:"
+      parsed.hash
     ) {
       return null;
     }
-    return parsed.origin;
+    const loopback =
+      parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (parsed.protocol === "https:") return parsed.origin;
+    if (parsed.protocol === "http:" && loopback) return parsed.origin;
+    return null;
   } catch {
     return null;
   }

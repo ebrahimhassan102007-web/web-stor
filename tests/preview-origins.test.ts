@@ -73,3 +73,21 @@ test("APP_ORIGIN must be a bare https origin", () => {
     assert.equal(normalizeOrigin(value), null, String(value));
   }
 });
+
+test("loopback http origins are accepted for local and CI mutations", () => {
+  // `next start` runs with NODE_ENV=production, where only the allowlist
+  // counts — without this, login/transfer POSTs from the local E2E server
+  // are rejected as cross-site even though the browser is on localhost.
+  assert.equal(normalizeOrigin("http://localhost:3100"), "http://localhost:3100");
+  assert.equal(normalizeOrigin("http://127.0.0.1:3100"), "http://127.0.0.1:3100");
+  assert.equal(
+    isAllowedOrigin("http://localhost:3100", { APP_ORIGIN: "http://localhost:3100" }),
+    true,
+  );
+  // Non-loopback plain http is still refused.
+  assert.equal(normalizeOrigin("http://shop.example.com"), null);
+  assert.equal(
+    isAllowedOrigin("http://evil.example.com", { APP_ORIGIN: "http://localhost:3100" }),
+    false,
+  );
+});
