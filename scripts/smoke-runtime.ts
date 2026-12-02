@@ -49,10 +49,10 @@ type Result = { status: number; payload: Record<string, unknown> | null; text: s
 
 async function request(
   path: string,
-  options: { method?: string; body?: unknown; csrf?: string } = {},
+  options: { method?: string; body?: unknown; csrf?: string; extraCookies?: string } = {},
 ): Promise<Result> {
   const headers: Record<string, string> = { origin: ORIGIN, accept: "text/html,application/json" };
-  const cookies = cookieHeader();
+  const cookies = [cookieHeader(), options.extraCookies].filter(Boolean).join("; ");
   if (cookies) headers.cookie = cookies;
   if (options.body !== undefined) headers["content-type"] = "application/json";
   if (options.csrf) headers["x-csrf-token"] = options.csrf;
@@ -148,6 +148,20 @@ async function main(): Promise<number> {
       results[key] = result.status;
       if (result.status >= 400) failures.push(`${key} -> ${result.status} (${describe(result)})`);
     }
+
+    // Both themes are server-rendered from a cookie: assert each one actually
+    // comes back with its own `data-theme`, and that the header renders the
+    // tokenised chrome rather than a hardcoded colour.
+    const light = await request("/", { extraCookies: "evora_theme=light" });
+    const dark = await request("/", { extraCookies: "evora_theme=dark" });
+    const lightOk = light.status === 200 && light.text.includes('data-theme="light"');
+    const darkOk = dark.status === 200 && dark.text.includes('data-theme="dark"');
+    results["theme light/dark"] = `${lightOk ? "light" : "light:FAIL"}/${darkOk ? "dark" : "dark:FAIL"}`;
+    if (!lightOk) failures.push("light theme did not render data-theme=light");
+    if (!darkOk) failures.push("dark theme did not render data-theme=dark");
+    const headerChrome = dark.text.includes("mp-header-top") && dark.text.includes("mp-search-shell");
+    results["header chrome"] = headerChrome ? "ok" : "missing";
+    if (!headerChrome) failures.push("header chrome did not render");
 
     const health = await request("/api/health");
     const healthData = (health.payload?.data ?? {}) as { database?: string };

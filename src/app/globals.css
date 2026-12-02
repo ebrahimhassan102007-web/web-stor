@@ -71,16 +71,23 @@
   --art-via: #1f2b42;
   --art-to: #0f1623;
 
-  /* Authoritative Marketplace Header Chrome */
-  --mp-header-bg: #090d16;
-  --mp-header-sub: #131c2e;
+  /* Marketplace Header Chrome — dark surfaces in dark mode */
+  --mp-header-bg: #0a1020;
+  --mp-header-sub: #131d2f;
   --mp-header-fg: #f8fafc;
-  --mp-header-muted: #cbd5e1;
-  --mp-header-border: rgba(255, 255, 255, 0.12);
-  --mp-search-bg: #ffffff;
-  --mp-search-fg: #0f1111;
-  --mp-search-cat-bg: #e6e8ec;
-  --mp-search-cat-fg: #1f2937;
+  --mp-header-muted: #c2cddc;
+  --mp-header-subtle: #8fa0b8;
+  --mp-header-border: rgba(255, 255, 255, 0.13);
+  --mp-header-hover: rgba(255, 255, 255, 0.08);
+  --mp-header-chip: rgba(255, 255, 255, 0.06);
+  --mp-header-accent: #fbbf24;
+  /* The search field belongs to the surface it sits on: dark in dark mode. */
+  --mp-search-bg: #101a2b;
+  --mp-search-fg: #f1f5f9;
+  --mp-search-placeholder: #94a3b8;
+  --mp-search-cat-bg: #1a2436;
+  --mp-search-cat-fg: #e2e8f0;
+  --mp-search-border: rgba(255, 255, 255, 0.16);
 }
 
 [data-theme="light"] {
@@ -134,16 +141,22 @@
   --art-via: #243047;
   --art-to: #111827;
 
-  /* Authoritative dark commerce header stays dark in light mode too (Amazon pattern) */
-  --mp-header-bg: #131921;
-  --mp-header-sub: #232f3e;
-  --mp-header-fg: #f8fafc;
-  --mp-header-muted: #d1d5db;
-  --mp-header-border: rgba(255, 255, 255, 0.14);
+  /* Marketplace Header Chrome — light surfaces in light mode */
+  --mp-header-bg: #ffffff;
+  --mp-header-sub: #f4f6f9;
+  --mp-header-fg: #0f1111;
+  --mp-header-muted: #4b5563;
+  --mp-header-subtle: #6b7280;
+  --mp-header-border: #d7dbe2;
+  --mp-header-hover: rgba(15, 17, 17, 0.055);
+  --mp-header-chip: #f1f3f7;
+  --mp-header-accent: #b45309;
   --mp-search-bg: #ffffff;
   --mp-search-fg: #0f1111;
-  --mp-search-cat-bg: #f3f4f6;
-  --mp-search-cat-fg: #111827;
+  --mp-search-placeholder: #6b7280;
+  --mp-search-cat-bg: #eef1f5;
+  --mp-search-cat-fg: #1f2937;
+  --mp-search-border: #c9ced6;
 }
 
 @theme inline {
@@ -451,7 +464,7 @@ html[lang="ar"] * {
   overflow: hidden;
   background: var(--mp-search-bg);
   color: var(--mp-search-fg);
-  border: 2px solid transparent;
+  border: 2px solid var(--mp-search-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
@@ -464,7 +477,7 @@ html[lang="ar"] * {
 .mp-search-cat {
   background: var(--mp-search-cat-bg);
   color: var(--mp-search-cat-fg);
-  border-inline-end: 1px solid #d1d5db;
+  border-inline-end: 1px solid var(--mp-search-border);
   font-size: 0.75rem;
   font-weight: 600;
   padding-inline: 0.65rem;
@@ -474,6 +487,16 @@ html[lang="ar"] * {
 
 .mp-search-cat:hover {
   filter: brightness(0.96);
+}
+
+.mp-search-shell input,
+.mp-search-shell select {
+  background: transparent;
+  color: inherit;
+}
+
+.mp-search-shell input::placeholder {
+  color: var(--mp-search-placeholder);
 }
 
 .mp-search-btn {

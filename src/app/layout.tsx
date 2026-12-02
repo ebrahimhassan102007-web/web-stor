@@ -11,6 +11,7 @@ import { DawnStage } from "@/components/dawn-stage";
 import { CartProvider } from "@/components/cart-provider";
 import { LocaleProvider } from "@/components/locale-provider";
 import { getI18n, getTheme } from "@/lib/i18n/server";
+import { getCategories } from "@/lib/catalog";
 import { dirFor } from "@/lib/i18n/dictionary";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -42,6 +43,9 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const [{ locale, t }, theme] = await Promise.all([getI18n(), getTheme()]);
+  // The navigation is built from the live catalogue, so a link can never point
+  // at a department that does not exist.
+  const categories = await getCategories();
 
   return (
     <html
@@ -60,9 +64,9 @@ export default async function RootLayout({
         </noscript>
         <LocaleProvider locale={locale} dict={t}>
           <CartProvider>
-            <Header initialTheme={theme} />
+            <Header initialTheme={theme} navCategories={categories} />
             <main className="flex-1">{children}</main>
-            <FooterVisibility><Footer /></FooterVisibility>
+            <FooterVisibility><Footer categories={categories} /></FooterVisibility>
           </CartProvider>
         </LocaleProvider>
       </body>

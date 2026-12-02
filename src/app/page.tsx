@@ -7,6 +7,7 @@ import {
 import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedShelf } from "@/components/shopper-lists";
 import { SectionHeader, AlertBanner } from "@/components/ui/marketplace";
+import { Badge, Card } from "@/components/ui/primitives";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 import { formatCents } from "@/lib/money";
@@ -203,7 +204,33 @@ export default async function HomePage() {
       </section>
 
       {/* ================================================================ */}
-      {/* C. TODAY'S DEALS & FEATURED PICKS                                */}
+      {/* C. TRENDING NOW (BEST SELLERS)                                    */}
+      {/* ================================================================ */}
+      {sections.bestSellers.length > 0 && (
+        <section aria-labelledby="home-bestsellers">
+          <SectionHeader
+            title={<span id="home-bestsellers">{t.mp.home.bestSellers}</span>}
+            subtitle={t.mp.home.bestSellersSub}
+            badge={<Badge tone="brand">🔥 {sections.bestSellers.length}</Badge>}
+            actionHref="/products?sort=popular"
+            actionLabel={t.mp.home.seeBestSellers}
+            isRtl={isRtl}
+          />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+            {sections.bestSellers.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                categoryName={categoryName}
+                categoryNameAr={categoryNameAr}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ================================================================ */}
+      {/* D. TODAY'S OFFERS                                                 */}
       {/* ================================================================ */}
       {sections.deals.length > 0 && (
         <section aria-labelledby="home-deals">
@@ -229,31 +256,6 @@ export default async function HomePage() {
                 categoryName={categoryName}
                 categoryNameAr={categoryNameAr}
                 dealCode={topPromo?.code}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* ================================================================ */}
-      {/* D. BEST SELLERS & MOST POPULAR                                   */}
-      {/* ================================================================ */}
-      {sections.bestSellers.length > 0 && (
-        <section aria-labelledby="home-bestsellers">
-          <SectionHeader
-            title={<span id="home-bestsellers">{t.mp.home.bestSellers}</span>}
-            subtitle={t.mp.home.bestSellersSub}
-            actionHref="/products?sort=popular"
-            actionLabel={t.mp.home.seeBestSellers}
-            isRtl={isRtl}
-          />
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {sections.bestSellers.slice(0, 4).map(({ product, categoryName, categoryNameAr }) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                categoryName={categoryName}
-                categoryNameAr={categoryNameAr}
               />
             ))}
           </div>
@@ -316,7 +318,7 @@ export default async function HomePage() {
       {/* ================================================================ */}
       {/* G. TRUST & MARKETPLACE SERVICE GUARANTEES                        */}
       {/* ================================================================ */}
-      <section aria-labelledby="home-trust" className="mp-card p-4 sm:p-6">
+      <Card as="section" className="p-4 sm:p-6">
         <SectionHeader
           title={<span id="home-trust">{t.mp.home.trustHeading}</span>}
           subtitle={t.footer.statusMono}
@@ -339,7 +341,7 @@ export default async function HomePage() {
             </div>
           ))}
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

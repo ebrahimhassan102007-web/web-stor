@@ -5,7 +5,9 @@ import { fill } from "@/lib/i18n/dictionary";
 import { staticPages } from "@/lib/i18n/static-pages";
 import { useI18n } from "./locale-provider";
 
-export function Footer() {
+type FooterCategory = { slug: string; name: string; nameAr: string | null; icon: string | null };
+
+export function Footer({ categories = [] }: { categories?: FooterCategory[] }) {
   const { locale, t } = useI18n();
   const info = staticPages[locale].footerLinks;
   const year = new Date().getFullYear();
@@ -16,7 +18,7 @@ export function Footer() {
       <button
         type="button"
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className="mp-header-sub block w-full py-2.5 text-center text-xs font-bold text-slate-200 transition hover:brightness-110"
+        className="mp-header-sub block w-full py-2.5 text-center text-xs font-bold text-[color:var(--mp-header-fg)] transition hover:brightness-110"
       >
         ↑ E-Vora Marketplace
       </button>
@@ -55,14 +57,21 @@ export function Footer() {
                   {t.mp.nav.deals}
                 </Link>
               </li>
+              {/* Real departments only: every entry comes from the catalogue. */}
+              {categories.slice(0, 4).map((category) => (
+                <li key={category.slug}>
+                  <Link
+                    href={`/products?category=${category.slug}`}
+                    className="transition hover:text-primary hover:underline"
+                  >
+                    <span aria-hidden="true" className="me-1">{category.icon}</span>
+                    {locale === "ar" && category.nameAr ? category.nameAr : category.name}
+                  </Link>
+                </li>
+              ))}
               <li>
-                <Link href="/products?category=subscriptions" className="transition hover:text-primary hover:underline">
-                  {t.mp.nav.aiSubs}
-                </Link>
-              </li>
-              <li>
-                <Link href="/products?category=game-topups" className="transition hover:text-primary hover:underline">
-                  {t.mp.nav.gamesTopups}
+                <Link href="/products?sort=newest" className="transition hover:text-primary hover:underline">
+                  {t.mp.nav.newArrivals}
                 </Link>
               </li>
               <li>

@@ -33,16 +33,24 @@ test("Marketplace Redesign: Header & Main Navigation surface all required market
   for (const route of [
     "/products",
     "/offers",
-    "/products?category=subscriptions",
-    "/products?category=game-topups",
-    "/products?category=gift-cards",
-    "/products?category=software-keys",
     "/products?sort=newest",
     "/products?sort=popular",
     "/seller",
     "/support-bot",
   ]) {
     assert.ok(header.includes(`href: "${route}"`), `Header rail missing ${route}`);
+  }
+
+  // Departments are built from the live catalogue, so a rail entry can never
+  // point at a department that does not exist (the old hardcoded slugs did).
+  assert.match(header, /navCategories\.slice\(0, 6\)\.map\(/);
+  assert.match(header, /href: `\/products\?category=\$\{category\.slug\}`/);
+  for (const dead of ["subscriptions", "game-topups", "gift-cards", "software-keys"]) {
+    assert.equal(
+      header.includes(`category=${dead}`),
+      false,
+      `the rail must not link to the missing department "${dead}"`,
+    );
   }
   assert.doesNotMatch(header, /amazon\.com|Amazon Prime/i);
 });

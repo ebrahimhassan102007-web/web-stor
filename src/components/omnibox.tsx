@@ -557,7 +557,7 @@ function OmniboxInner({
           aria-autocomplete="list"
           aria-label={t.mp.header.searchInputAria}
           placeholder={t.mp.header.searchPlaceholder}
-          className="min-w-0 flex-1 bg-transparent px-2.5 text-xs text-[#0f1111] outline-none placeholder:text-neutral-500 sm:px-3 sm:text-sm"
+          className="min-w-0 flex-1 bg-transparent px-2.5 text-xs text-[color:var(--mp-search-fg)] outline-none placeholder:text-[color:var(--mp-search-placeholder)] sm:px-3 sm:text-sm"
         />
 
         {query.length > 0 && (
@@ -569,7 +569,7 @@ function OmniboxInner({
               inlineInputRef.current?.focus();
             }}
             aria-label={t.mp.header.searchClear}
-            className="inline-flex shrink-0 items-center justify-center px-2 text-xs font-bold text-neutral-500 hover:text-neutral-900"
+            className="inline-flex shrink-0 items-center justify-center px-2 text-xs font-bold text-[color:var(--mp-search-placeholder)] hover:text-[color:var(--mp-search-fg)]"
           >
             ✕
           </button>
@@ -644,7 +644,7 @@ export function Omnibox(props: {
   return (
     <Suspense
       fallback={
-        <div className="mp-search-shell h-10 items-center px-3 text-xs text-neutral-500 sm:h-11">
+        <div className="mp-search-shell h-10 items-center px-3 text-xs text-[color:var(--mp-search-placeholder)] sm:h-11">
           …
         </div>
       }
