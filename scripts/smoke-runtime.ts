@@ -289,7 +289,8 @@ async function main(): Promise<number> {
       // The buy box is the only place the shopper can act: if it stops
       // rendering, the page still returns 200 while nothing can be bought.
       if (!/rail-track/.test(detail.text)) failures.push("product page lost its related rail");
-      const hasBreadcrumb = detail.text.includes('aria-label="Breadcrumb"');
+      // The first-visit default is Arabic, so accept either localized label.
+      const hasBreadcrumb = /aria-label="(?:Breadcrumb|مسار التنقل)"/.test(detail.text);
       const hasAddToCart = /add[- ]?to[- ]?cart/i.test(detail.text);
       const hasBuyNow = /buy[- ]?now/i.test(detail.text);
       results["pdp buy box"] = `breadcrumb:${hasBreadcrumb ? "ok" : "no"} cart:${hasAddToCart ? "ok" : "no"} buy:${hasBuyNow ? "ok" : "no"}`;

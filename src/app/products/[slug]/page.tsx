@@ -101,6 +101,7 @@ export default async function ProductDetailPage({
             { label: localizedCategory, href: `/products?category=${categorySlug}` },
             { label: locName(product, locale) },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         {/* ============================================================== */}
