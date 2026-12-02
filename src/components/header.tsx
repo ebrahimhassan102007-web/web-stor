@@ -49,8 +49,8 @@ export function Header({
   const [menuClosing, setMenuClosing] = useState(false);
   const closingRef = useRef(false);
   // Focus may only be handed back to the toggle after the drawer has
-  // unmounted and the `inert` background has been lifted (see the drawer
-  // effect's cleanup): focusing any earlier targets an inert header behind a
+  // unmounted and the `inert` background has been lifted (see the focus
+  // effect below): focusing any earlier targets an inert header behind a
   // still-mounted aria-modal dialog, the browser refuses the focus() call,
   // and focus is left stranded on <body> when the drawer unmounts.
   const pendingFocusRef = useRef(false);
@@ -134,7 +134,6 @@ export function Header({
   // Body scroll lock, inert background, Escape + focus trap while drawer is open (P0-1).
   useEffect(() => {
     if (!menuOpen) return;
-    const toggle = toggleRef.current;
     const root = document.documentElement;
     const prevOverflow = root.style.overflow;
     root.style.overflow = "hidden";
@@ -182,15 +181,18 @@ export function Header({
       for (const el of siblings) el.removeAttribute("inert");
       document.removeEventListener("keydown", onKeyDown);
       mql.removeEventListener("change", onBp);
-      // This cleanup runs after the drawer has unmounted and `inert` is gone
-      // — the first moment focus can reliably return to the toggle (Escape,
-      // overlay click or the drawer's close button).
-      if (pendingFocusRef.current) {
-        pendingFocusRef.current = false;
-        toggle?.focus();
-      }
     };
   }, [menuOpen, closeMenu]);
+
+  // Focus returns to the toggle only after the closing commit has run every
+  // cleanup — the drawer is unmounted and `inert` is off the header — which
+  // is the first moment focus() reliably lands (Escape, overlay click and
+  // the drawer's close button all route through closeMenu(true)).
+  useEffect(() => {
+    if (menuOpen || !pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    toggleRef.current?.focus();
+  }, [menuOpen]);
 
   // P0-2 copy localized for EN/AR ("Add funds" / "إضافة رصيد").
   const addFundsLabel = locale === "ar" ? "إضافة رصيد" : "Add funds";
