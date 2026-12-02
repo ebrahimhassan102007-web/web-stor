@@ -39,3 +39,14 @@ export function newOrderNumber(random?: RandomBytes): string {
     random,
   )}`;
 }
+
+/** Wallet-transfer requests share the alphabet but carry their own prefix. */
+export const TRANSFER_REFERENCE_PREFIX = "TRF-";
+export const TRANSFER_REFERENCE_LENGTH = 10;
+
+export function newTransferNumber(random?: RandomBytes): string {
+  return `${TRANSFER_REFERENCE_PREFIX}${randomReferenceChars(
+    TRANSFER_REFERENCE_LENGTH,
+    random,
+  )}`;
+}

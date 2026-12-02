@@ -1,5 +1,6 @@
 import {
   boolean,
+  char,
   check,
   index,
   integer,
@@ -948,3 +949,144 @@ export type SecurityThreatEvent = typeof securityThreatEvents.$inferSelect;
 export type SecurityBan = typeof securityBans.$inferSelect;
 export type OrderDispute = typeof orderDisputes.$inferSelect;
 export type FulfillmentVaultRecord = typeof fulfillmentVault.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Wallet transfer orders (0012)                                       */
+/*                                                                     */
+/* A customer may hold exactly ONE active transfer request at a time — */
+/* enforced by the partial unique index below, not by application      */
+/* checks alone. Money columns are integer EGP minor units; the E-Vora */
+/* USD ledger is deliberately not involved. Business fields are        */
+/* immutable after insert (database trigger) and every status change   */
+/* is recorded in `wallet_transfer_events`.                            */
+/* ------------------------------------------------------------------ */
+
+export const walletTransferRoutes = pgTable(
+  "wallet_transfer_routes",
+  {
+    id: serial("id").primaryKey(),
+    source: varchar("source", { length: 32 }).notNull(),
+    destination: varchar("destination", { length: 32 }).notNull(),
+    /** E-Vora service fee in basis points of the amount (100 = 1%). */
+    feePercentBps: integer("fee_percent_bps").notNull().default(0),
+    /** Fixed E-Vora service fee in EGP minor units. */
+    feeFixedMinor: integer("fee_fixed_minor").notNull().default(0),
+    minAmountMinor: integer("min_amount_minor").notNull(),
+    maxAmountMinor: integer("max_amount_minor").notNull(),
+    active: boolean("active").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("wallet_transfer_routes_pair_unique").on(t.source, t.destination),
+    check(
+      "wallet_transfer_routes_known_source",
+      sql`${t.source} IN ('vodafone_cash','orange_cash','etisalat_cash','we_pay')`,
+    ),
+    check(
+      "wallet_transfer_routes_known_destination",
+      sql`${t.destination} IN ('vodafone_cash','orange_cash','etisalat_cash','we_pay','instapay')`,
+    ),
+    check(
+      "wallet_transfer_routes_fee_nonnegative",
+      sql`${t.feePercentBps} >= 0 AND ${t.feePercentBps} <= 10000 AND ${t.feeFixedMinor} >= 0`,
+    ),
+    check(
+      "wallet_transfer_routes_range_valid",
+      sql`${t.minAmountMinor} > 0 AND ${t.maxAmountMinor} >= ${t.minAmountMinor}`,
+    ),
+  ],
+);
+
+export const walletTransferOrders = pgTable(
+  "wallet_transfer_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Owning account — always the signed-in session user, never a client field. */
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderNumber: varchar("order_number", { length: 32 }).notNull(),
+    source: varchar("source", { length: 32 }).notNull(),
+    destination: varchar("destination", { length: 32 }).notNull(),
+    /** Requested amount in EGP minor units (piastres). */
+    amountMinor: integer("amount_minor").notNull(),
+    /** E-Vora service fee, computed server-side from the route row. */
+    feeMinor: integer("fee_minor").notNull(),
+    totalMinor: integer("total_minor").notNull(),
+    currency: char("currency", { length: 3 }).notNull().default("EGP"),
+    /** Frozen copy of the fee config used, for audit and dispute review. */
+    feeSnapshot: jsonb("fee_snapshot")
+      .$type<{ routeId: number; feePercentBps: number; feeFixedMinor: number }>()
+      .notNull(),
+    status: varchar("status", { length: 24 }).notNull().default("pending"),
+    /** Wallet transaction/reference the customer submitted — server-validated. */
+    paymentReference: varchar("payment_reference", { length: 128 }),
+    paymentReferenceSubmittedAt: timestamp("payment_reference_submitted_at", {
+      withTimezone: true,
+    }),
+    /** HMAC digest of the client Idempotency-Key, scoped to the user. */
+    idempotencyKey: varchar("idempotency_key", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("wallet_transfer_orders_number_unique").on(t.orderNumber),
+    uniqueIndex("wallet_transfer_orders_idempotency_unique").on(t.idempotencyKey),
+    index("wallet_transfer_orders_user_created_idx").on(t.userId, t.createdAt),
+    index("wallet_transfer_orders_status_idx").on(t.status),
+    // THE one-active-order rule: storage refuses a second live request.
+    uniqueIndex("wallet_transfer_orders_active_user_idx")
+      .on(t.userId)
+      .where(
+        sql`status IN ('pending','awaiting_verification','under_review','processing')`,
+      ),
+    check(
+      "wallet_transfer_orders_status_known",
+      sql`${t.status} IN ('pending','awaiting_verification','under_review','processing','completed','rejected','cancelled')`,
+    ),
+    check("wallet_transfer_orders_currency_egp", sql`${t.currency} = 'EGP'`),
+    check("wallet_transfer_orders_amount_positive", sql`${t.amountMinor} > 0`),
+    check("wallet_transfer_orders_fee_nonnegative", sql`${t.feeMinor} >= 0`),
+    check(
+      "wallet_transfer_orders_total_sums",
+      sql`${t.totalMinor} = ${t.amountMinor} + ${t.feeMinor}`,
+    ),
+  ],
+);
+
+export const walletTransferEvents = pgTable(
+  "wallet_transfer_events",
+  {
+    id: serial("id").primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => walletTransferOrders.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorRole: varchar("actor_role", { length: 16 }).notNull(),
+    action: varchar("action", { length: 48 }).notNull(),
+    fromStatus: varchar("from_status", { length: 24 }),
+    toStatus: varchar("to_status", { length: 24 }),
+    detail: varchar("detail", { length: 256 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("wallet_transfer_events_order_idx").on(t.orderId),
+    check(
+      "wallet_transfer_events_role_known",
+      sql`${t.actorRole} IN ('user','admin','system')`,
+    ),
+  ],
+);
+export type WalletTransferRoute = typeof walletTransferRoutes.$inferSelect;
+export type WalletTransferOrder = typeof walletTransferOrders.$inferSelect;
+export type WalletTransferEvent = typeof walletTransferEvents.$inferSelect;

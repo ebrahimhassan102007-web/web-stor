@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeSecurityInput, normalizeVerificationDigits } from "@/lib/security/digits";
+import { WALLET_DESTINATIONS, WALLET_SOURCES } from "@/lib/wallet-transfer/wallets";
 
 const normalizedText = (schema: z.ZodString = z.string()) =>
   z.string().transform(normalizeSecurityInput).pipe(schema);
@@ -150,5 +151,61 @@ export function parseOrderReference(raw: string): OrderReference | null {
   if (id.success) return { kind: "id", value: id.data };
   const number = orderNumberSchema.safeParse(raw);
   if (number.success) return { kind: "number", value: number.data };
+  return null;
+}
+
+/* ------------------------- Wallet transfers ------------------------ */
+
+/**
+ * Transfer creation — the client picks the corridor and the amount in EGP
+ * minor units only. Fee, total, status, owner and order number are server
+ * values and are absent from this schema by construction (unknown keys are
+ * stripped, and they are simply never read).
+ */
+export const walletTransferCreateSchema = z.object({
+  source: z.enum(WALLET_SOURCES),
+  destination: z.enum(WALLET_DESTINATIONS),
+  amountMinor: z
+    .number()
+    .int()
+    .min(100, "Amount too small")
+    .max(2_147_483_647, "Amount too large"),
+});
+
+/**
+ * Wallet transaction reference the customer copied from their wallet app.
+ * Normalized (control/invisible characters stripped) and bounded; the
+ * database applies the same shape as a CHECK constraint.
+ */
+export const walletTransferReferenceSchema = z.object({
+  reference: normalizedText(
+    z
+      .string()
+      .min(4)
+      .max(128)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9 .:/_-]*$/, "Invalid reference"),
+  ),
+});
+
+/** Wallet-transfer reference the UI addresses: UUID or `TRF-…`. */
+export const transferNumberSchema = z
+  .string()
+  .trim()
+  .min(6)
+  .max(36)
+  .regex(/^(TRF-[A-Z0-9]{10}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+
+export type TransferReference =
+  | { kind: "id"; value: string }
+  | { kind: "number"; value: string };
+
+export function parseTransferReference(raw: string): TransferReference | null {
+  const trimmed = raw.trim();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+    return { kind: "id", value: trimmed.toLowerCase() };
+  }
+  if (/^TRF-[A-Z0-9]{10}$/.test(trimmed)) {
+    return { kind: "number", value: trimmed };
+  }
   return null;
 }

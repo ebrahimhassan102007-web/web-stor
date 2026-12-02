@@ -35,7 +35,10 @@ export type SecurityEvent =
   | "seller_product_created"
   | "seller_product_published"
   | "seller_product_unpublished"
-  | "seller_stock_imported";
+  | "seller_stock_imported"
+  | "wallet_transfer_created"
+  | "wallet_transfer_reference_submitted"
+  | "wallet_transfer_cancelled";
 
 export async function recordSecurityEvent(
   event: SecurityEvent,
