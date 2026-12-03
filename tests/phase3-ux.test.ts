@@ -41,6 +41,21 @@ test("cart & checkout pages consume the flat GET /api/cart contract", () => {
   assert.match(checkout, /locName\(l, locale\)/, "checkout names come from the flat line");
 });
 
+test("honeypot geometry is clipped so checkout never gains dead horizontal scroll", () => {
+  // The S-25 node keeps `-left-[9999px]` (pinned by threat-shield.test.ts);
+  // the new zero-height anchor must contain that offset from the document.
+  const src = read("src/components/honeypot-field.tsx");
+  assert.match(
+    src,
+    /<div className="relative h-0 overflow-hidden">/,
+    "off-screen node needs a clipping anchor",
+  );
+  const anchorAt = src.indexOf('relative h-0 overflow-hidden');
+  // Search from the anchor: the docstring also mentions the class name.
+  const nodeAt = src.indexOf("-left-[9999px]", anchorAt);
+  assert.ok(anchorAt >= 0 && nodeAt > anchorAt, "anchor must wrap the off-screen node");
+});
+
 test("checkout step indicator is driven by the unit-tested helper", () => {
   const src = read("src/app/checkout/page.tsx");
   assert.match(src, /import \{ computeCheckoutStep \} from "@\/lib\/checkout-steps";/);
