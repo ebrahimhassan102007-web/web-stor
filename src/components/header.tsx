@@ -48,6 +48,12 @@ export function Header({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const closingRef = useRef(false);
+  // Focus may only be handed back to the toggle after the drawer has
+  // unmounted and the `inert` background has been lifted (see the focus
+  // effect below): focusing any earlier targets an inert header behind a
+  // still-mounted aria-modal dialog, the browser refuses the focus() call,
+  // and focus is left stranded on <body> when the drawer unmounts.
+  const pendingFocusRef = useRef(false);
   const [identity, setIdentity] = useState<SessionIdentity>({
     authenticated: false,
     displayName: null,
@@ -65,12 +71,12 @@ export function Header({
   const closeMenu = useCallback((returnFocus = false) => {
     if (closingRef.current) return;
     closingRef.current = true;
+    pendingFocusRef.current = returnFocus;
     setMenuClosing(true);
     window.setTimeout(() => {
       closingRef.current = false;
       setMenuClosing(false);
       setMenuOpen(false);
-      if (returnFocus) toggleRef.current?.focus();
     }, 180);
   }, []);
 
@@ -177,6 +183,16 @@ export function Header({
       mql.removeEventListener("change", onBp);
     };
   }, [menuOpen, closeMenu]);
+
+  // Focus returns to the toggle only after the closing commit has run every
+  // cleanup — the drawer is unmounted and `inert` is off the header — which
+  // is the first moment focus() reliably lands (Escape, overlay click and
+  // the drawer's close button all route through closeMenu(true)).
+  useEffect(() => {
+    if (menuOpen || !pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    toggleRef.current?.focus();
+  }, [menuOpen]);
 
   // P0-2 copy localized for EN/AR ("Add funds" / "إضافة رصيد").
   const addFundsLabel = locale === "ar" ? "إضافة رصيد" : "Add funds";

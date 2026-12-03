@@ -119,7 +119,10 @@ test("reduced-motion users still receive the full hero", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const heroOpacity = await page.evaluate(() => {
-    const hero = document.querySelector(".rise-in");
+    // The hero's staged entrance elements are `.hero-step` (base opacity 0,
+    // forced to 1 by the reduced-motion block); `.rise-in` was retired when
+    // the motion system landed, and matching nothing reports -1.
+    const hero = document.querySelector(".hero-step");
     return hero ? Number(getComputedStyle(hero).opacity) : -1;
   });
   expect(heroOpacity).toBe(1);
