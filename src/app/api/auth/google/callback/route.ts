@@ -8,7 +8,7 @@ import { createAccountSession, sessionUserAgent } from "@/lib/security/account-s
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { safeReturnPath, secureStringEqual } from "@/lib/security/auth-core";
-import { recordThreat } from "@/lib/security/threat-shield";
+import { activeBanForRequest, recordThreat } from "@/lib/security/threat-shield";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
 import {
   exchangeGoogleCode,
@@ -158,6 +158,19 @@ async function findOrCreateGoogleUser(input: {
 }): Promise<GoogleUserOutcome> {
   return db.transaction(async (tx) => {
     const now = new Date();
+
+    // The identity is provider + provider account id (Google's `sub`), never
+    // the email: a linked subject always resolves to its own account first,
+    // even when the Google email later changes. The email below is only a
+    // contact detail / first-registration key — never the link key.
+    const [bySubject] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.googleSub, input.subject))
+      .for("update")
+      .limit(1);
+    if (bySubject) return { userId: bySubject.id, outcome: "existing" };
+
     const [existing] = await tx
       .select(linkColumns)
       .from(users)
@@ -216,6 +229,15 @@ export async function GET(request: NextRequest) {
   try {
     if (!isAuthSecretConfigured()) {
       return loginError(request, "auth_config");
+    }
+    // Parity with password login: a banned actor never completes an OAuth
+    // round trip (lookup fails open — same policy as guardMutatingRequest).
+    try {
+      if (await activeBanForRequest(request)) {
+        return loginError(request, "google_failed");
+      }
+    } catch {
+      // Transient lookup error: every later query still fails closed.
     }
     if (
       !(await enforceAuthRateLimit(request, "google-callback", undefined, {

@@ -11,13 +11,17 @@ import { useCart } from "@/components/cart-provider";
 import { useI18n } from "@/components/locale-provider";
 import { AlertBanner, BreadcrumbNav, EmptyStateBox, StepIndicator } from "@/components/ui/marketplace";
 import { fill, locName } from "@/lib/i18n/dictionary";
+import { computeCheckoutStep } from "@/lib/checkout-steps";
 
 type SummaryLine = {
   id: number;
   quantity: number;
   lineTotalCents: number;
   inputValue: string | null;
-  product: { name: string; nameAr: string; icon: string };
+  /** Flat GET /api/cart contract (see `CartLine` in `@/lib/cart`). */
+  name: string;
+  nameAr: string;
+  icon: string;
 };
 
 export default function CheckoutPage() {
@@ -80,13 +84,9 @@ export default function CheckoutPage() {
       .finally(() => setLoading(false));
   }, [t.checkout.errLoad]);
 
-  // Compute live visual step progression (1..4 on Checkout, Step 5 on Confirmation).
-  const activeStep =
-    form.customerName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-      ? submitting
-        ? 4
-        : 3
-      : 1;
+  // Live visual step progression (1..4 on Checkout, Step 5 on Confirmation),
+  // computed by the unit-tested helper in `@/lib/checkout-steps`.
+  const activeStep = computeCheckoutStep(form, submitting);
 
   const steps = [
     { label: t.mp.checkout.step1 },
@@ -497,8 +497,8 @@ export default function CheckoutPage() {
               <li key={l.id} className="flex items-start justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">
-                    <span aria-hidden="true" className="me-1.5">{l.product.icon}</span>
-                    {locName(l.product, locale)}{" "}
+                    <span aria-hidden="true" className="me-1.5">{l.icon}</span>
+                    {locName(l, locale)}{" "}
                     <span className="text-muted">× {l.quantity}</span>
                   </p>
                   {l.inputValue && (

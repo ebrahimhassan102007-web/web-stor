@@ -456,6 +456,7 @@ export function ProductCard({
                 type="button"
                 onClick={() => toggleCompareProduct(storedItem)}
                 aria-pressed={isCompared}
+                aria-label={t.mp.card.compare}
                 className={`shrink-0 rounded px-1 py-0.5 font-semibold transition ${
                   isCompared ? "bg-primary/12 text-primary" : "hover:text-foreground"
                 }`}
