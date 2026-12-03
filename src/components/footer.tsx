@@ -7,7 +7,8 @@ import { useI18n } from "./locale-provider";
 
 type FooterCategory = { slug: string; name: string; nameAr: string | null; icon: string | null };
 
-export function Footer({ categories: _categories = [] }: { categories?: FooterCategory[] }) {
+export function Footer(props: { categories?: FooterCategory[] }) {
+  void props.categories;
   const { locale, t } = useI18n();
   const info = staticPages[locale].footerLinks;
   const year = new Date().getFullYear();
