@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getActivePublicPromos, getMarketplaceHomeSections } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
+import { Reveal } from "@/components/reveal";
 import { AlertBanner, BreadcrumbNav, SectionHeader } from "@/components/ui/marketplace";
 import { formatCents } from "@/lib/money";
 import { getI18n } from "@/lib/i18n/server";
@@ -25,7 +26,7 @@ export default async function OffersPage() {
             { label: t.nav.home, href: "/" },
             { label: t.mp.nav.deals },
           ]}
-          ariaLabel="Breadcrumb"
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         <div className="hero-shell p-5 sm:p-6">
@@ -109,7 +110,7 @@ export default async function OffersPage() {
           actionLabel={t.home.viewAll}
           isRtl={isAr}
         />
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+        <Reveal className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
           {sections.deals.map(({ product, categoryName, categoryNameAr }) => (
             <ProductCard
               key={product.id}
@@ -119,7 +120,7 @@ export default async function OffersPage() {
               dealCode={topCode}
             />
           ))}
-        </div>
+        </Reveal>
       </section>
     </div>
   );

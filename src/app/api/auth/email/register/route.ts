@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
@@ -10,8 +10,13 @@ import { isAuthSecretConfigured, enforceAuthRateLimit } from "@/lib/security/aut
 import { isEmailDeliveryConfigured } from "@/lib/security/email";
 import { hashPassword } from "@/lib/security/auth-core";
 import { issueEmailVerification } from "@/lib/security/email-verification";
-import { sellerApplySchema, type SellerApplyInput } from "@/lib/marketplace/seller-validation";
-import { createSellerApplication } from "@/lib/marketplace/seller-store";
+import {
+  isReservedStoreSlug,
+  sellerApplySchema,
+  type SellerApplyInput,
+} from "@/lib/marketplace/seller-validation";
+import { findStoreSlugOwner } from "@/lib/marketplace/seller-store";
+import { registerEmailAccount } from "@/lib/security/registration";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +31,14 @@ export const dynamic = "force-dynamic";
  * the same transaction from `seller_profiles` (`0004`). Nothing is approved
  * here: the owner approves locally (`npm run ops -- sellers approve`), and until
  * then the merchant portal refuses every live write with `403`.
+ *
+ * Two ordering rules matter here:
+ *  - the store slug is validated **before** the account is looked up, so the
+ *    answer is `409` for a taken slug whether or not the email exists (the
+ *    previous order leaked which addresses were registered);
+ *  - an unverified row is not yet owned, so re-registering the same address
+ *    replaces its password hash and display name instead of keeping whoever
+ *    registered it first (`security/registration.ts`).
  */
 export async function POST(request: NextRequest) {
   const guard = await guardMutatingRequest(request);
@@ -70,36 +83,30 @@ export async function POST(request: NextRequest) {
       return jsonError("EMAIL_NOT_CONFIGURED", 503);
     }
 
-    const passwordHash = await hashPassword(password);
-    const created = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .insert(users)
-        .values({
-          displayName,
-          email,
-          passwordHash,
-          role: merchant ? "seller" : "customer",
-        })
-        .onConflictDoNothing({ target: users.email })
-        .returning({ id: users.id });
-      if (!row || !application) return row;
-
-      const seller = await createSellerApplication(tx, {
-        userId: row.id,
-        application,
-        source: "signup",
-      });
-      if (!seller.ok) {
-        // The slug belongs to somebody else: roll the whole signup back so the
-        // buyer is not left with a half-created merchant account.
-        throw new Error("SELLER_SLUG_TAKEN");
+    // Slug availability is decided before any account lookup. Answering 409
+    // here — never 202 — for both a new and an existing email keeps the
+    // response from revealing whether an address already has an account.
+    if (application) {
+      if (isReservedStoreSlug(application.storeSlug)) {
+        return jsonError("SELLER_SLUG_RESERVED", 409);
       }
-      return row;
+      if (await findStoreSlugOwner(db, application.storeSlug)) {
+        return jsonError("SELLER_SLUG_TAKEN", 409);
+      }
+    }
+
+    const passwordHash = await hashPassword(password);
+    const registration = await registerEmailAccount(db, {
+      displayName,
+      email,
+      passwordHash,
+      role: merchant ? "seller" : "customer",
+      application,
     });
 
-    if (created) {
+    if (registration.status === "created" || registration.status === "reclaimed") {
       try {
-        await issueEmailVerification(created.id, locale);
+        await issueEmailVerification(registration.userId, locale);
       } catch (error) {
         console.error(
           "[auth:register] verification email delivery failed",
@@ -107,7 +114,11 @@ export async function POST(request: NextRequest) {
         );
         return jsonError("EMAIL_DELIVERY_FAILED", 503);
       }
-    } else {
+    } else if (registration.status === "slug-taken") {
+      return jsonError("SELLER_SLUG_TAKEN", 409);
+    } else if (registration.status === "slug-reserved") {
+      return jsonError("SELLER_SLUG_RESERVED", 409);
+    } else if (registration.status === "existing") {
       // Match the response for existing addresses to avoid account
       // enumeration. Verified users can continue through sign-in instead.
       const [existing] = await db
@@ -122,6 +133,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof Error && error.message === "SELLER_SLUG_TAKEN") {
       return jsonError("SELLER_SLUG_TAKEN", 409);
+    }
+    if (error instanceof Error && error.message === "SELLER_SLUG_RESERVED") {
+      return jsonError("SELLER_SLUG_RESERVED", 409);
     }
     console.error("[auth:register] request could not be completed");
     return jsonError("AUTH_UNAVAILABLE", 503);

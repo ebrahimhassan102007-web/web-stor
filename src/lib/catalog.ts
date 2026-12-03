@@ -4,6 +4,7 @@ import type { Category, Product } from "@/lib/db/schema";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/db/seed-data";
 import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
 import { productQuerySchema, slugSchema, orderNumberSchema } from "@/lib/validation";
+import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 /**
  * Catalogue data access.
@@ -313,7 +314,10 @@ export async function getCategoriesWithCounts() {
         productCount: sql<number>`count(${products.id})::int`,
       })
       .from(categories)
-      .leftJoin(products, eq(products.categoryId, categories.id))
+      .leftJoin(
+        products,
+        and(eq(products.categoryId, categories.id), PUBLIC_PRODUCT_VISIBILITY),
+      )
       .groupBy(categories.id)
       .orderBy(asc(categories.id));
     return rows.length ? rows : getPreviewCategoriesWithCounts();
@@ -331,7 +335,7 @@ export async function getFeaturedProducts(limit = 8) {
     const existing = await db
       .select()
       .from(products)
-      .where(eq(products.featured, true))
+      .where(and(eq(products.featured, true), PUBLIC_PRODUCT_VISIBILITY))
       .orderBy(desc(products.rating))
       .limit(limit);
     if (existing.length === 0 && !(await hasDatabaseProducts())) return preview();
@@ -381,7 +385,8 @@ export async function getFilteredProducts(rawFilters: ProductFilters) {
   if (!hasDatabase()) return getPreviewFilteredProducts(applied);
 
   try {
-  const conditions = [eq(products.isActive, true)];
+  // Published **and** owned by the platform or an approved seller.
+  const conditions = [PUBLIC_PRODUCT_VISIBILITY];
   if (q) {
     // ilike is parameterized; escape LIKE wildcards in user input.
     const escaped = q.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -533,7 +538,7 @@ export async function getProductBySlug(rawSlug: string) {
       })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
-      .where(eq(products.slug, parsed.data))
+      .where(and(eq(products.slug, parsed.data), PUBLIC_PRODUCT_VISIBILITY))
       .limit(1);
 
     if (row) return row;
@@ -557,7 +562,13 @@ export async function getRelatedProducts(categoryId: number, excludeId: number, 
     const rows = await db
       .select()
       .from(products)
-      .where(and(eq(products.categoryId, categoryId), sql`${products.id} <> ${excludeId}`))
+      .where(
+        and(
+          eq(products.categoryId, categoryId),
+          sql`${products.id} <> ${excludeId}`,
+          PUBLIC_PRODUCT_VISIBILITY,
+        ),
+      )
       .orderBy(desc(products.rating))
       .limit(limit);
     if (rows.length > 0 || (await hasDatabaseProducts())) return rows;
@@ -609,7 +620,12 @@ export async function getActivePublicPromos() {
       .from(promoCodes)
       .where(
         and(
+          // A promo is public only when it is active, explicitly flagged
+          // public, and has started. Without the last two clauses `/offers`
+          // advertised private/VIP codes and scheduled campaigns before launch.
           eq(promoCodes.isActive, true),
+          eq(promoCodes.isPublic, true),
+          lte(promoCodes.startsAt, now),
           or(isNull(promoCodes.expiresAt), gt(promoCodes.expiresAt, now)),
         ),
       )

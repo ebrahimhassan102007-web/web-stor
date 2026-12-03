@@ -115,10 +115,17 @@ export function planBanStrike(
     strike.nowMs >= prev.lastStrikeAtMs &&
     strike.nowMs - prev.lastStrikeAtMs <= window;
 
-  const strikes = Math.min(continuing ? prev.strikes + 1 : 1, 1_000);
   // A tier-1 history keeps the stricter ladder; a tier-2 strike can never
   // escalate an actor into a permanent ban.
   const tier: ThreatTier = continuing && prev.tier === 1 ? 1 : strike.tier;
+  // A strike only continues a **same-tier** ladder. Carrying a tier-2 count
+  // (repeated brute force, deliberately non-permanent) into a tier-1 ladder
+  // would turn one later scanner probe into a permanent ban on a shared
+  // address, so a tier change starts again at strike one.
+  const strikes = Math.min(
+    continuing && prev.tier === tier ? prev.strikes + 1 : 1,
+    1_000,
+  );
   const signal = strike.signal;
 
   const permanentByLadder =
@@ -306,6 +313,22 @@ export function matchScannerPath(pathname: string): string | null {
     if (prefix.startsWith("/.") && normalized.startsWith(prefix)) return prefix;
   }
   return null;
+}
+
+/**
+ * Is this a browser *subresource* request rather than a navigation?
+ *
+ * A third-party page can make a visitor's browser request `/.env` as an
+ * `<img src>` (or a `<script src>`), which would otherwise be attributed to the
+ * visitor and ban them for a probe they never made — attacker-triggered
+ * framing of an innocent address. Subresource loads still answer `404`, but
+ * they are not attributable evidence about the client, so they are never
+ * recorded as a strike.
+ */
+export function isBrowserSubresource(headers: { get(name: string): string | null }): boolean {
+  const dest = headers.get("sec-fetch-dest");
+  if (!dest) return false;
+  return dest !== "document" && dest !== "iframe" && dest !== "frame" && dest !== "embed";
 }
 
 export type PathVerdict =

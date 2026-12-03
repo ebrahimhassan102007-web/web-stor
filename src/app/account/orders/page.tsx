@@ -221,6 +221,7 @@ export default async function OrdersPage({
             { label: t.nav.account, href: "/account" },
             { label: t.mp.orders.centerTitle },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -261,7 +262,7 @@ export default async function OrdersPage({
               <span>{tab.label}</span>
               <span
                 className={`rounded-full px-1.5 text-[0.65rem] tabular-nums ${
-                  active ? "bg-white/20 text-white" : "bg-raised text-muted"
+                  active ? "bg-primary text-white" : "bg-raised text-muted"
                 }`}
               >
                 {tab.count}

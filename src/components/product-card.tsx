@@ -257,6 +257,11 @@ export function ProductCard({
                 {dealCode ? `${t.mp.card.promoEligible}: ${dealCode}` : t.mp.card.featuredOffer}
               </span>
             )}
+            {!inStock && (
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-black/60 py-1 text-center text-[0.62rem] font-extrabold uppercase tracking-wider text-white backdrop-blur-xs">
+                {t.card.previewOnly}
+              </span>
+            )}
           </Link>
 
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
@@ -301,7 +306,10 @@ export function ProductCard({
                 onClick={() => toggleSavedProduct(storedItem)}
                 className={`font-semibold ${isSaved ? "text-primary" : "text-muted hover:text-foreground"}`}
               >
-                {isSaved ? `♥ ${t.mp.card.savedItem}` : `♡ ${t.mp.card.saveItem}`}
+                <span className={`heart-glyph ${isSaved ? "heart-pop" : ""}`} aria-hidden="true">
+                  {isSaved ? "♥" : "♡"}
+                </span>{" "}
+                {isSaved ? t.mp.card.savedItem : t.mp.card.saveItem}
               </button>
               <span className="text-edge">|</span>
               <button
@@ -337,8 +345,11 @@ export function ProductCard({
                 type="button"
                 disabled={adding}
                 onClick={handleQuickAdd}
-                className="btn-primary min-h-9 w-full px-3 py-1.5 text-xs"
+                className={`btn-primary relative min-h-9 w-full px-3 py-1.5 text-xs ${
+                  justAdded ? "add-success" : ""
+                }`}
               >
+                {adding && <span className="btn-spinner" aria-hidden="true" />}
                 {justAdded
                   ? t.add.added
                   : adding
@@ -346,6 +357,11 @@ export function ProductCard({
                     : product.inputType === "none"
                       ? t.add.addToCart
                       : t.mp.card.configureToBuy}
+                {justAdded && (
+                  <span className="add-fly" aria-hidden="true">
+                    +1
+                  </span>
+                )}
               </button>
             ) : (
               <Link
@@ -369,7 +385,7 @@ export function ProductCard({
         <div className="relative">
           <Link
             href={`/products/${product.slug}`}
-            className="product-art relative block aspect-[16/11] w-full overflow-hidden border-b border-edge"
+            className="product-art relative block aspect-[4/3] w-full overflow-hidden border-b border-edge sm:aspect-[16/11]"
           >
             {artwork ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -406,7 +422,9 @@ export function ProductCard({
                   : "border-edge bg-card/90 text-foreground hover:border-primary hover:text-primary"
               }`}
             >
-              {isSaved ? "♥" : "♡"}
+              <span className={`heart-glyph ${isSaved ? "heart-pop" : ""}`} aria-hidden="true">
+                {isSaved ? "♥" : "♡"}
+              </span>
             </button>
             <button
               type="button"
@@ -418,10 +436,18 @@ export function ProductCard({
               👁
             </button>
           </div>
+
+          {/* Availability is stated on the artwork too, so an unbuyable listing
+              never looks like a buyable one at a glance. */}
+          {!inStock && (
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-black/60 py-1 text-center text-[0.62rem] font-extrabold uppercase tracking-wider text-white backdrop-blur-xs">
+              {t.card.previewOnly}
+            </span>
+          )}
         </div>
 
         {/* Dense Commerce Card Body */}
-        <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-3.5">
+        <div className="flex flex-1 flex-col justify-between p-2 sm:p-3.5">
           <div>
             {/* Category + Compare */}
             <div className="flex items-center justify-between gap-1 text-[0.66rem] text-muted sm:text-[0.7rem]">
@@ -440,7 +466,7 @@ export function ProductCard({
 
             {/* Product Name */}
             <Link href={`/products/${product.slug}`} className="mt-0.5 block">
-              <h3 className="line-clamp-2 min-h-[2.35rem] text-xs font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:min-h-[2.6rem] sm:text-sm">
+              <h3 className="line-clamp-2 min-h-[2.1rem] text-[0.78rem] font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:min-h-[2.6rem] sm:text-sm">
                 {locName(product, locale)}
               </h3>
             </Link>
@@ -461,7 +487,7 @@ export function ProductCard({
 
             {/* Price + Stock Status */}
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="text-base font-black tracking-tight tabular-nums sm:text-lg">
+              <span className="text-[0.95rem] font-black tracking-tight tabular-nums sm:text-lg">
                 {formatCents(product.priceCents, locale)}
               </span>
               <span
@@ -495,8 +521,11 @@ export function ProductCard({
                 type="button"
                 disabled={adding}
                 onClick={handleQuickAdd}
-                className="btn-primary min-h-9 w-full px-2.5 py-1.5 text-[0.72rem] sm:text-xs"
+                className={`btn-primary relative min-h-8 w-full px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:px-2.5 sm:text-xs ${
+                  justAdded ? "add-success" : ""
+                }`}
               >
+                {adding && <span className="btn-spinner" aria-hidden="true" />}
                 {justAdded
                   ? t.add.added
                   : adding
@@ -504,12 +533,17 @@ export function ProductCard({
                     : product.inputType === "none"
                       ? t.add.addToCart
                       : t.mp.card.configureToBuy}
+                {justAdded && (
+                  <span className="add-fly" aria-hidden="true">
+                    +1
+                  </span>
+                )}
               </button>
             ) : (
               <div className="flex items-center gap-1.5">
                 <Link
                   href={`/products/${product.slug}`}
-                  className="btn-secondary min-h-9 flex-1 px-2 py-1.5 text-[0.72rem] sm:text-xs"
+                  className="btn-secondary min-h-8 flex-1 px-2 py-1.5 text-[0.7rem] sm:min-h-9 sm:text-xs"
                 >
                   {locale === "ar" ? "التفاصيل" : "Details"}
                 </Link>

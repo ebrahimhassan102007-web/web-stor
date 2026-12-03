@@ -11,19 +11,24 @@ const signature = createHmac("sha256", sessionSecret)
   .digest("hex");
 const cartCookie = `${cartId}.${signature}`;
 
+const query = process.env.PROBE_QUERY ?? "";
+const body =
+  process.env.PROBE_BODY ??
+  JSON.stringify({
+    customerName: "Production Safety Test",
+    email: "safety@example.invalid",
+  });
+
 async function main(): Promise<void> {
   const response = await POST(
-    new NextRequest("https://store.test/api/checkout", {
+    new NextRequest(`https://store.test/api/checkout${query}`, {
       method: "POST",
       headers: {
         origin: "https://store.test",
         cookie: `evora_cart=${cartCookie}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        customerName: "Production Safety Test",
-        email: "safety@example.invalid",
-      }),
+      body,
     }),
   );
 

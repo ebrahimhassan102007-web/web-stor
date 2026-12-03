@@ -1,6 +1,7 @@
 import "server-only";
 import { db, cartItems, products } from "@/lib/db";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, sql } from "drizzle-orm";
+import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 export type CartLine = {
   id: number;
@@ -52,6 +53,10 @@ export async function getCartSummary(
       icon: products.icon,
       unitPriceCents: products.priceCents,
       stock: products.stock,
+      // A listing that is unpublished, or whose seller is not approved, is not
+      // purchasable. It is reported as zero stock instead of being silently
+      // dropped, so the buyer sees the line and the server can refuse it.
+      publiclyListable: sql<boolean>`${PUBLIC_PRODUCT_VISIBILITY}`,
       inputType: products.inputType,
     })
     .from(cartItems)
@@ -59,8 +64,9 @@ export async function getCartSummary(
     .where(eq(cartItems.cartId, cartId))
     .orderBy(asc(cartItems.createdAt));
 
-  const items: CartLine[] = rows.map((r) => ({
+  const items: CartLine[] = rows.map(({ publiclyListable, ...r }) => ({
     ...r,
+    stock: publiclyListable ? r.stock : 0,
     lineTotalCents: r.unitPriceCents * r.quantity,
   }));
 

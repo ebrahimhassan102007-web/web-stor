@@ -5,7 +5,9 @@ import { fill } from "@/lib/i18n/dictionary";
 import { staticPages } from "@/lib/i18n/static-pages";
 import { useI18n } from "./locale-provider";
 
-export function Footer() {
+type FooterCategory = { slug: string; name: string; nameAr: string | null; icon: string | null };
+
+export function Footer({ categories = [] }: { categories?: FooterCategory[] }) {
   const { locale, t } = useI18n();
   const info = staticPages[locale].footerLinks;
   const year = new Date().getFullYear();
@@ -15,7 +17,7 @@ export function Footer() {
       <button
         type="button"
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className="mp-header-sub block w-full py-2 text-center text-xs font-semibold text-slate-200 transition hover:brightness-110"
+        className="mp-header-sub block w-full py-2 text-center text-xs font-semibold text-[color:var(--mp-header-fg)] transition hover:brightness-110"
       >
         ↑ {locale === "ar" ? "العودة للأعلى" : "Back to top"}
       </button>
@@ -34,6 +36,17 @@ export function Footer() {
               <h3 className="font-bold text-foreground">{t.footer.shop}</h3>
               <Link className="block hover:text-primary" href="/products">{t.footer.allProducts}</Link>
               <Link className="block hover:text-primary" href="/offers">{t.mp.nav.deals}</Link>
+              {categories.slice(0, 4).map((category) => (
+                <Link
+                  key={category.slug}
+                  className="block hover:text-primary"
+                  href={`/products?category=${category.slug}`}
+                >
+                  <span aria-hidden="true" className="me-1">{category.icon}</span>
+                  {locale === "ar" && category.nameAr ? category.nameAr : category.name}
+                </Link>
+              ))}
+              <Link className="block hover:text-primary" href="/products?sort=newest">{t.mp.nav.newArrivals}</Link>
               <Link className="block hover:text-primary" href="/seller">{t.mp.nav.sellOnEvora}</Link>
             </div>
 

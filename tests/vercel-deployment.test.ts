@@ -168,12 +168,16 @@ test("S-28: db:migrate is a separate, guarded, idempotent command", () => {
 
 test("S-28: every migration in the journal ships with its SQL file", () => {
   const journal = JSON.parse(source("drizzle/meta/_journal.json")) as { entries: { tag: string }[] };
-  assert.equal(journal.entries.length, 11, "eleven migrations are the current contract (0000 … 0010)");
+  assert.equal(
+    journal.entries.length,
+    12,
+    "twelve migrations are the current contract (0000 … 0011)",
+  );
   for (const entry of journal.entries) {
     assert.ok(existsSync(path.join(cwd, "drizzle", `${entry.tag}.sql`)), `missing drizzle/${entry.tag}.sql`);
   }
   assert.equal(journal.entries[0].tag, "0000_init");
-  assert.equal(journal.entries.at(-1)?.tag, "0010_marketplace_sellers_disputes_and_vault_v2");
+  assert.equal(journal.entries.at(-1)?.tag, "0011_rls_and_privilege_hardening");
 });
 
 /* ------------------------------------------------------------------ */

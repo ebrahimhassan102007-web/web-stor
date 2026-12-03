@@ -219,6 +219,7 @@ export default function CheckoutPage() {
           { label: `${t.cart.title} ${t.cart.titleAccent}`, href: "/cart" },
           { label: `${t.checkout.title} ${t.checkout.titleAccent}` },
         ]}
+        ariaLabel={t.a11y.breadcrumb}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,7 +230,7 @@ export default function CheckoutPage() {
       </div>
 
       {/* 5-Step Checkout Progress Bar (Requirement 9) */}
-      <StepIndicator steps={steps} currentStep={activeStep} />
+      <StepIndicator steps={steps} currentStep={activeStep} ariaLabel={t.a11y.progress} />
 
       <AlertBanner tone="warning">{t.checkout.demoNote}</AlertBanner>
 

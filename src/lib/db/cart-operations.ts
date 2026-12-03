@@ -1,8 +1,9 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { cartItems, carts, products } from "./schema";
 import { validateFulfillmentTarget } from "@/lib/validation";
+import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 /** Per-line cap, mirrored by the validator and cart UI. */
 export const MAX_QTY_PER_LINE = 99;
@@ -40,10 +41,12 @@ export async function addToCartLine<TQueryResult extends PgQueryResultHKT>(
     const [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, input.cartId)).for("update").limit(1);
     if (!cart) return { error: "missing" };
 
+    // The visibility predicate is part of the locked read: an unpublished
+    // listing, or one whose seller is not approved, can never enter a cart.
     const [product] = await tx
       .select({ id: products.id, stock: products.stock, inputType: products.inputType })
       .from(products)
-      .where(eq(products.id, input.productId))
+      .where(and(eq(products.id, input.productId), PUBLIC_PRODUCT_VISIBILITY))
       .for("update")
       .limit(1);
 

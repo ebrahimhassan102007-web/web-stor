@@ -54,9 +54,18 @@ const db: NodePgDatabase<typeof schema> | null = pool
 
 async function resetDatabase(): Promise<void> {
   assert.ok(pool);
-  await pool.query(
-    "TRUNCATE TABLE fulfillment_vault, order_disputes, order_items, promo_redemptions, wallet_ledger, orders, promo_codes, wallet_accounts, security_threat_events, security_bans, seller_application_events, marketplace_audit_events, seller_profiles, cart_items, carts, products, categories RESTART IDENTITY CASCADE",
-  );
+  // `wallet_ledger` is append-only: 0008 guards UPDATE/DELETE and 0011 guards
+  // TRUNCATE. Resetting a *disposable* database therefore has to lift the user
+  // triggers for the reset itself, and put them straight back — every test in
+  // this file still runs against a guarded ledger.
+  await pool.query("ALTER TABLE wallet_ledger DISABLE TRIGGER USER");
+  try {
+    await pool.query(
+      "TRUNCATE TABLE fulfillment_vault, order_disputes, order_items, promo_redemptions, wallet_ledger, orders, promo_codes, wallet_accounts, security_threat_events, security_bans, seller_application_events, marketplace_audit_events, seller_profiles, cart_items, carts, products, categories RESTART IDENTITY CASCADE",
+    );
+  } finally {
+    await pool.query("ALTER TABLE wallet_ledger ENABLE TRIGGER USER");
+  }
 }
 
 before(async () => {

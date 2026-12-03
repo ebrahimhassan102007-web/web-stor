@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { getAuthSecret } from "@/lib/security/auth-core";
 import { CSRF_COOKIE, CSRF_HEADER } from "@/lib/security/csrf-constants";
 import { verifyDoubleSubmitCsrf } from "@/lib/security/csrf-token";
+import { isAllowedOrigin } from "@/lib/security/allowed-origins";
 
 export { CSRF_COOKIE, CSRF_HEADER };
 
@@ -42,8 +43,13 @@ export function verifySameOrigin(req: NextRequest): boolean {
     if (supplied.origin !== origin || supplied.username || supplied.password) return false;
     let originValid = false;
     if (process.env.NODE_ENV === "production") {
-      const expected = normalizeConfiguredOrigin(process.env.APP_ORIGIN);
-      originValid = Boolean(expected && supplied.origin === expected);
+      // APP_ORIGIN plus the hostnames Vercel itself reports for this deployment:
+      // a reviewer opening the generated *.vercel.app URL must be able to sign
+      // in, and that hostname is never APP_ORIGIN. A loopback APP_ORIGIN may
+      // still be plain http (local/CI `next start`), matching google-oauth.
+      originValid =
+        isAllowedOrigin(supplied.origin) ||
+        supplied.origin === normalizeConfiguredOrigin(process.env.APP_ORIGIN);
     } else {
       const requestUrl = new URL(req.url);
       const trustForwarded = process.env.TRUST_PROXY_IP_HEADERS === "true";

@@ -147,6 +147,7 @@ export default async function AccountPage() {
             { label: t.nav.home, href: "/" },
             { label: t.nav.account },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
 
         {/* Amazon "Your Account" Welcome Header */}

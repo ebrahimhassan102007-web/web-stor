@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { classifyRequestPath } from "@/lib/security/threat-policy";
+import { classifyRequestPath, isBrowserSubresource } from "@/lib/security/threat-policy";
 import { recordThreat } from "@/lib/security/threat-shield";
 
 /**
@@ -64,8 +64,11 @@ export async function proxy(request: NextRequest) {
 
   const verdict = classifyRequestPath(path);
   if (verdict.action !== "allow") {
-    if (verdict.action === "trap") {
-      // Tier 1: record + ban. Never throws, never changes the 404.
+    // Tier 1: record + ban. Never throws, never changes the 404. A browser
+    // *subresource* load (`<img src="/.env">` planted on a third-party page) is
+    // still a 404 but is never a strike: otherwise a stranger could frame any
+    // visitor into a ban.
+    if (verdict.action === "trap" && !isBrowserSubresource(request.headers)) {
       await recordThreat(request, "scanner_path", { detail: verdict.family });
     }
     return hiddenNotFound(nonce, isDev);
@@ -80,7 +83,18 @@ export async function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
 
   // Personal/authenticated pages must never be stored by any cache (S-06).
-  const privatePrefixes = ["/account", "/login", "/checkout", "/cart", "/seller"];
+  const privatePrefixes = [
+    "/account",
+    "/login",
+    "/checkout",
+    "/cart",
+    "/seller",
+    // Token-bearing entry points: a shared cache must never store either
+    // page (the register/login forms are covered by `/login` above).
+    "/reset-password",
+    "/forgot-password",
+    "/register",
+  ];
   if (privatePrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
     response.headers.set("Cache-Control", NO_STORE);
     response.headers.set("Vary", "Cookie");
@@ -90,12 +104,17 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    /**
+     * Prefetch requests are deliberately **not** excluded any more.
+     *
+     * Prefetch requests used to be excluded from this matcher through the
+     * `missing` header conditions, which skipped the proxy — and therefore the
+     * `/admin` 404, the scanner trap and the nonce CSP — for every client-side
+     * prefetch. The matcher now covers them, so no request shape exists outside
+     * the shield.
+     */
     {
       source: "/((?!api|_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
     },
   ],
 };

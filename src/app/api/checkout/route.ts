@@ -23,10 +23,14 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
+    // `payment=wallet` is the only intent that can bypass a disabled checkout,
+    // because a wallet order is funded by money that is already on the
+    // account. The query string is the sole source of that intent — a body
+    // field must never widen it, or a demo payload would reopen checkout.
     const walletIntent = new URL(req.url).searchParams.get("payment") === "wallet";
     if (resolveCheckoutMode() === "disabled" && !walletIntent) return jsonError(CHECKOUT_DISABLED_ERROR, CHECKOUT_DISABLED_STATUS);
     const guard = await guardMutatingRequest(req);
-  if (guard) return guard;
+    if (guard) return guard;
     if (!(await enforceRateLimit("checkout", [clientKey(req)], 10, 60_000))) {
       return jsonError("RATE_LIMITED", 429);
     }
@@ -84,6 +88,11 @@ export async function POST(req: NextRequest) {
       return jsonError("INSUFFICIENT_STOCK", 409, {
         productName: [result.productName],
       });
+    }
+    if (result.status === "unavailable") {
+      // The listing left the storefront (unpublished, or its seller is no
+      // longer approved) while it was in the cart.
+      return jsonError("PRODUCT_UNAVAILABLE", 409, { productName: [result.productName] });
     }
     if (result.status === "invalid-target") return jsonError("INVALID_FULFILLMENT_TARGET", 400);
     if (result.status === "invalid-promo") return jsonError("PROMO_UNAVAILABLE", 400);

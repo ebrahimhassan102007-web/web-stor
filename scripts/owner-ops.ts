@@ -954,7 +954,9 @@ async function disputes(db: OpsDb, args: Args): Promise<void> {
           ? "No such dispute."
           : outcome.error === "ORDER_NOT_REFUNDABLE"
             ? "This order is not refundable (already cancelled/refunded)."
-            : "Invalid resolution action.",
+            : outcome.error === "NOTE_REQUIRED"
+              ? "--note must say why (the database requires a resolution note)."
+              : "Invalid resolution action.",
       );
     }
     await db.insert(schema.securityAuditLog).values({

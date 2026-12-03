@@ -18,7 +18,7 @@ type I18nContextValue = {
 };
 
 const I18nContext = createContext<I18nContextValue>({
-  locale: "en",
+  locale: "ar",
   // Placeholder — real dict always provided by the provider.
   t: null as unknown as Dict,
   setLocale: () => {},

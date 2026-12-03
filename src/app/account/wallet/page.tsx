@@ -68,6 +68,7 @@ export default async function WalletPage({
             { label: t.nav.account, href: "/account" },
             { label: ar ? "المحفظة والإيداع" : "Wallet & deposits" },
           ]}
+          ariaLabel={t.a11y.breadcrumb}
         />
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
           {ar ? "المحفظة والإيداع" : "Wallet & deposits"}

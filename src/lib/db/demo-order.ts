@@ -8,6 +8,7 @@ import { DEMO_ORDER_STATUS, resolveCheckoutMode } from "../checkout-policy";
 import { calculateSubtotalCents } from "../money";
 import { newOrderNumber } from "../order-number";
 import { validateFulfillmentTarget } from "@/lib/validation";
+import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 export type DemoOrderInput = {
   cartId: string;
@@ -31,6 +32,8 @@ export type DemoOrderInput = {
 export type DemoOrderResult =
   | { status: "empty" }
   | { status: "insufficient-stock"; productName: string }
+  /** The listing is unpublished or its seller is not approved. */
+  | { status: "unavailable"; productName: string }
   | { status: "invalid-target"; productName: string }
   | { status: "invalid-promo" }
   | { status: "insufficient-funds" }
@@ -55,7 +58,12 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
     throw new Error("A valid scoped checkout idempotency digest is required");
   }
 
-  return database.transaction(async (tx): Promise<DemoOrderResult> => {
+  // Name of the line being fulfilled, so a vault shortfall can answer with the
+  // same 409 shape as a stock shortfall instead of an unhandled 500.
+  let fulfillingProductName = "";
+
+  try {
+  return await database.transaction(async (tx): Promise<DemoOrderResult> => {
     const [cart] = await tx
       .select({ id: carts.id })
       .from(carts)
@@ -98,17 +106,34 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
           priceCents: products.priceCents,
           stock: products.stock,
           inputType: products.inputType,
+          // Read the storefront predicate under the same row lock: a listing
+          // that is unpublished or whose seller lost approval cannot be sold
+          // even if it is still sitting in somebody's cart.
+          publiclyListable: sql<boolean>`${PUBLIC_PRODUCT_VISIBILITY}`,
         })
         .from(products)
         .where(eq(products.id, cartLine.productId))
         .for("update")
         .limit(1);
-      if (!product || cartLine.quantity > product.stock) {
-        return { status: "insufficient-stock", productName: product?.name ?? "" };
+      if (!product) return { status: "insufficient-stock", productName: "" };
+      if (!product.publiclyListable) {
+        return { status: "unavailable", productName: product.name };
+      }
+      if (cartLine.quantity > product.stock) {
+        return { status: "insufficient-stock", productName: product.name };
       }
       const target = validateFulfillmentTarget(product.inputType, cartLine.inputValue);
       if (!target.ok) return { status: "invalid-target", productName: product.name };
-      lines.push({ ...product, productId: product.id, quantity: cartLine.quantity, inputValue: target.value });
+      lines.push({
+        productId: product.id,
+        name: product.name,
+        nameAr: product.nameAr,
+        priceCents: product.priceCents,
+        stock: product.stock,
+        inputType: product.inputType,
+        quantity: cartLine.quantity,
+        inputValue: target.value,
+      });
     }
 
     const subtotalCents = calculateSubtotalCents(
@@ -201,7 +226,20 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
     ).returning({ id: orderItems.id, quantity: orderItems.quantity });
     if (paymentMethod === "wallet") {
       const { allocateFulfillmentCodesInTransaction } = await import("@/lib/security/fulfillment-vault");
-      for (const item of insertedItems) await allocateFulfillmentCodesInTransaction(tx, item.id, item.quantity);
+      const productNameById = new Map(lines.map((line) => [line.productId, line.name]));
+      for (const item of insertedItems) {
+        const orderLine = await tx
+          .select({ productId: orderItems.productId })
+          .from(orderItems)
+          .where(eq(orderItems.id, item.id))
+          .limit(1);
+        fulfillingProductName =
+          productNameById.get(orderLine[0]?.productId ?? -1) ?? "";
+        // Throws when the sealed vault does not hold enough codes. It must
+        // escape the transaction so the order/ledger writes roll back, and it
+        // is translated to a 409 outside (see the catch below).
+        await allocateFulfillmentCodesInTransaction(tx, item.id, item.quantity);
+      }
       for (const line of lines) {
         const changed = await tx.update(products).set({ stock: sql`${products.stock} - ${line.quantity}` }).where(sql`${products.id} = ${line.productId} AND ${products.stock} >= ${line.quantity}`).returning({ id: products.id });
         if (changed.length !== 1) throw new Error("Product stock changed while locked");
@@ -227,4 +265,13 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
 
     return { status: "recorded", orderNumber: order.orderNumber, totalCents };
   });
+  } catch (error) {
+    // A listed product with `stock > 0` can still have an empty encrypted
+    // vault. That is a stock shortfall, not a server fault: answer 409 with
+    // the same shape as any other insufficient-stock result.
+    if (error instanceof Error && error.message === "INSUFFICIENT_FULFILLMENT_INVENTORY") {
+      return { status: "insufficient-stock", productName: fulfillingProductName };
+    }
+    throw error;
+  }
 }

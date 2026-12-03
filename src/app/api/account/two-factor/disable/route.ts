@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
-import { getCurrentAccountUser } from "@/lib/security/account-session";
+import { readAccountSession } from "@/lib/security/account-session";
 import { guardMutatingRequest } from "@/lib/security/request-guard";
 import { readAuthJson } from "@/lib/security/auth-http";
 import { verifyPassword } from "@/lib/security/auth-core";
@@ -17,8 +17,12 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const guard = await guardMutatingRequest(request);
   if (guard) return guard;
-  const user = await getCurrentAccountUser();
-  if (!user) return jsonError("AUTH_REQUIRED", 401);
+  // A session store outage is a 503, not a silent sign-out: the raw rejection
+  // used to escape the handler before its `try` block.
+  const session = await readAccountSession();
+  if (session.status === "unavailable") return jsonError("TWO_FACTOR_UNAVAILABLE", 503);
+  if (session.status === "anonymous") return jsonError("AUTH_REQUIRED", 401);
+  const user = session.user;
   const body = await readAuthJson(request);
   if (!body.ok) return jsonError("INVALID_BODY", 400);
   const parsed = schema.safeParse(body.value);
