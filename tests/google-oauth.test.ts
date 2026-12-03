@@ -200,8 +200,9 @@ test("callback contract: constant-time state check, single-use DB state, sub-fir
   assert.match(callback, /new URL\(GOOGLE_CALLBACK_PATH, origin\)/);
 
   // A verified Google identity ends in the normal session pipeline (or the
-  // existing 2FA challenge) — never in a client-writable cookie.
-  assert.match(callback, /await createAccountSession\(userId\)/);
+  // existing 2FA challenge) — never in a client-writable cookie. The session
+  // now also carries the request's user-agent fingerprint (#38).
+  assert.match(callback, /await createAccountSession\(userId, sessionUserAgent\(request\)\)/);
   assert.match(callback, /startTwoFactorChallenge\(userId, "google"/);
   assert.match(callback, /planGoogleLink\(/);
   assert.equal(
