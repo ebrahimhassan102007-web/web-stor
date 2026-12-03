@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { db, googleOAuthStates } from "@/lib/db";
 import { safeReturnPath } from "@/lib/security/auth-core";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
+import { activeBanForRequest } from "@/lib/security/threat-shield";
 import {
   getAppOrigin,
   getGoogleClientId,
@@ -54,6 +55,17 @@ export async function GET(request: NextRequest) {
   const clientSecret = getGoogleClientSecret();
   if (!origin || !clientId || !clientSecret) {
     return loginError(request, "google_config");
+  }
+
+  // A banned actor is refused before any OAuth state is minted — the same
+  // wall password login hits through guardMutatingRequest. The lookup itself
+  // fails open (matching that helper); every later query still fails closed.
+  try {
+    if (await activeBanForRequest(request)) {
+      return loginError(request, "google_failed");
+    }
+  } catch {
+    // Transient lookup error: do not lock legitimate sign-ins out.
   }
 
   try {

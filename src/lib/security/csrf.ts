@@ -13,12 +13,24 @@ function normalizeConfiguredOrigin(value: string | undefined): string | null {
     if (
       parsed.username || parsed.password || parsed.pathname !== "/" ||
       parsed.search || parsed.hash ||
-      (process.env.NODE_ENV === "production" && parsed.protocol !== "https:")
+      (process.env.NODE_ENV === "production" &&
+        parsed.protocol !== "https:" &&
+        !isLoopbackHostname(parsed.hostname))
     ) return null;
     return parsed.origin;
   } catch {
     return null;
   }
+}
+
+/**
+ * Loopback hosts may be served over plain http even in production — the same
+ * rule `google-oauth.ts` already applies to its origin helper — so local and
+ * CI production builds (`next start` on http://localhost) can complete the
+ * signed double-submit round trip. Anything non-loopback still requires https.
+ */
+function isLoopbackHostname(hostname: string): boolean {
+  return ["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"].includes(hostname);
 }
 
 /** Origin validation and a signed double-submit token are both required for every mutation. */
