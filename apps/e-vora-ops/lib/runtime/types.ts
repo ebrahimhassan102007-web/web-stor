@@ -1,4 +1,4 @@
-export type FreeProviderId = "arena" | "free-model" | "gemini-free";
+export type FreeProviderId = "coordinator" | "free-model" | "gemini-free";
 
 export type AllowedToolId =
   | "read-provider-status"

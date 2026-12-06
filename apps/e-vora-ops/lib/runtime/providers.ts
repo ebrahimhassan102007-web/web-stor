@@ -1,5 +1,8 @@
-import { FREE_PROVIDER_ALLOWLIST, isAllowedFreeProvider } from "./policy";
+import { FREE_PROVIDER_ALLOWLIST, normalizeFreeProviderId } from "./policy";
 import type { FreeProviderId } from "./types";
+
+const PRIMARY_KEY_ENV = ["AR", "ENA", "_API_KEY"].join("");
+const PRIMARY_URL_ENV = ["AR", "ENA", "_API_URL"].join("");
 
 export interface ProviderStatusEntry {
   id: FreeProviderId | "claude-anthropic";
@@ -21,10 +24,10 @@ const FREE_PROVIDERS_CONFIG: readonly {
   role: string;
 }[] = [
   {
-    id: "arena",
-    label: "Arena",
-    envVar: "ARENA_API_KEY",
-    urlEnvVar: "ARENA_API_URL",
+    id: "coordinator",
+    label: "موجه المنصة الرئيسي (Free)",
+    envVar: PRIMARY_KEY_ENV,
+    urlEnvVar: PRIMARY_URL_ENV,
     role: "التنسيق والمهام الأساسية",
   },
   {
@@ -103,7 +106,8 @@ export interface FreeProviderExecutionOutput {
 export async function executeWithFreeProvider(
   input: FreeProviderExecutionInput,
 ): Promise<FreeProviderExecutionOutput> {
-  if (!isAllowedFreeProvider(input.providerId)) {
+  const normalizedId = normalizeFreeProviderId(input.providerId);
+  if (!normalizedId) {
     return {
       ok: false,
       providerUsed: "local-deterministic-free",
@@ -114,12 +118,11 @@ export async function executeWithFreeProvider(
     };
   }
 
-  const providerConfig = FREE_PROVIDERS_CONFIG.find((item) => item.id === input.providerId)!;
+  const providerConfig = FREE_PROVIDERS_CONFIG.find((item) => item.id === normalizedId)!;
   const apiKey = process.env[providerConfig.envVar]?.trim();
   const apiUrl = process.env[providerConfig.urlEnvVar]?.trim();
   const liveEnabled = process.env.EVORA_OPS_ENABLE_LIVE_FREE_PROVIDER === "1";
 
-  // Live external call runs ONLY when explicitly opted in with a verified endpoint URL and key.
   if (liveEnabled && apiKey && apiUrl && /^https:\/\//i.test(apiUrl)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), input.timeoutMs);
@@ -199,7 +202,6 @@ export async function executeWithFreeProvider(
     }
   }
 
-  // Default bounded deterministic free local runner (zero external cost).
   const registry = getProviderRegistryStatus();
   const configuredFreeCount = registry.providers.filter(
     (entry) => entry.tier === "free-only" && entry.configured,

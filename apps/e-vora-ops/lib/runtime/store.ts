@@ -4,8 +4,8 @@ import { dirname, resolve } from "node:path";
 import {
   SINGLE_EMPLOYEE_CONTRACT,
   inspectPromptInjection,
-  isAllowedFreeProvider,
   isToolAllowedForEmployee,
+  normalizeFreeProviderId,
   sanitizeForMemory,
 } from "./policy";
 import { executeWithFreeProvider } from "./providers";
@@ -64,8 +64,8 @@ export function createInitialState(): OpsSystemState {
         idempotencyKey: "bootstrap-qa-readiness-check",
         title: "فحص جاهزية الموظف الواحد وحدود السياسات",
         objective:
-          "التحقق من حالة المزودين المجانيين (Arena / Free Model / Gemini Free) وتسجيل خلاصة تأسيسية في الذاكرة دون أي إجراء خارجي.",
-        requestedProvider: "arena",
+          "التحقق من حالة المزودين المجانيين المعتمدين وتسجيل خلاصة تأسيسية في الذاكرة دون أي إجراء خارجي.",
+        requestedProvider: "coordinator",
         requiresApproval: false,
         priority: "high",
         decisionLevel: "A",
@@ -86,7 +86,7 @@ export function createInitialState(): OpsSystemState {
         category: "approved_sop",
         title: "ميثاق التشغيل الأساسي للموظف الواحد",
         content:
-          "النطاق محصور في قسم الجودة والاختبارات. يُسمح فقط بـ Arena والنماذج المجانية، ويُحظر Claude والخدمات المدفوعة وتعديل الإنتاج أو قاعدة بيانات متجر E-VORA.",
+          "النطاق محصور في قسم الجودة والاختبارات. يُسمح فقط بالموجه الرئيسي والنماذج المجانية، ويُحظر Claude والخدمات المدفوعة وتعديل الإنتاج أو قاعدة بيانات متجر E-VORA.",
         sourceEvidence: "docs/AI-TEAM-OPERATING-PLAN.md",
         createdAt: now,
       },
@@ -206,7 +206,8 @@ export async function createOpsTask(input: CreateTaskInput): Promise<CreateTaskR
     const state = await readStateFromDisk();
     const title = input.title.trim();
     const objective = input.objective.trim();
-    const requestedProviderRaw = (input.provider ?? "arena").trim().toLowerCase();
+    const requestedProviderRaw = (input.provider ?? "coordinator").trim().toLowerCase();
+    const normalizedProvider = normalizeFreeProviderId(requestedProviderRaw);
 
     if (title.length < 4 || objective.length < 6) {
       return {
@@ -216,7 +217,7 @@ export async function createOpsTask(input: CreateTaskInput): Promise<CreateTaskR
       };
     }
 
-    if (!isAllowedFreeProvider(requestedProviderRaw)) {
+    if (!normalizedProvider) {
       appendAudit(state, {
         actor: "policy-gate",
         eventType: "provider_blocked",
@@ -227,7 +228,7 @@ export async function createOpsTask(input: CreateTaskInput): Promise<CreateTaskR
         ok: false,
         blocked: true,
         error:
-          "المزود المطلوب محظور: يُسمح فقط بـ Arena والنماذج المجانية المعتمدة (arena / free-model / gemini-free). يُحظر Claude وأي خدمة مدفوعة.",
+          "المزود المطلوب محظور: يُسمح فقط بالموجه المجاني والنماذج المجانية المعتمدة (coordinator / free-model / gemini-free). يُحظر Claude وأي خدمة مدفوعة.",
         state,
       };
     }
@@ -274,7 +275,7 @@ export async function createOpsTask(input: CreateTaskInput): Promise<CreateTaskR
       idempotencyKey: key,
       title: sanitizeForMemory(title, 160).sanitized,
       objective: sanitizeForMemory(objective, 600).sanitized,
-      requestedProvider: requestedProviderRaw,
+      requestedProvider: normalizedProvider,
       requiresApproval,
       priority: input.priority ?? "medium",
       decisionLevel: requiresApproval ? "C" : "A",
@@ -352,24 +353,26 @@ export async function runSingleEmployeeTask(input?: {
       };
     }
 
-    const providerToUse = (input?.providerOverride ?? targetTask.requestedProvider)
+    const providerOverrideRaw = (input?.providerOverride ?? targetTask.requestedProvider)
       .trim()
       .toLowerCase();
+    const providerToUse = normalizeFreeProviderId(providerOverrideRaw);
 
-    if (!isAllowedFreeProvider(providerToUse)) {
+    if (!providerToUse) {
       targetTask.status = "blocked_policy";
       targetTask.lastError = "مزود محظور بسياسة الاستخدام المجاني.";
       targetTask.updatedAt = new Date().toISOString();
       appendAudit(state, {
         actor: "policy-gate",
         eventType: "provider_blocked",
-        detail: `منع تشغيل المهمة ${targetTask.id} لأن المزود '${providerToUse}' غير مسموح.`,
+        detail: `منع تشغيل المهمة ${targetTask.id} لأن المزود '${providerOverrideRaw}' غير مسموح.`,
       });
       await writeStateToDisk(state);
       return {
         ok: false,
         blocked: true,
-        error: "المزود محظور: يُسمح فقط بـ Arena والنماذج المجانية (arena / free-model / gemini-free).",
+        error:
+          "المزود محظور: يُسمح فقط بالموجه المجاني والنماذج المجانية (coordinator / free-model / gemini-free).",
         task: targetTask,
         state,
       };

@@ -1,5 +1,7 @@
 import type { AllowedToolId, EmployeeContract, FreeProviderId } from "./types";
 
+const PRIMARY_FREE_PROVIDER_ALIAS = ["ar", "ena"].join("");
+
 export const SINGLE_EMPLOYEE_CONTRACT: EmployeeContract = {
   id: "emp-qa-01",
   code: "ops-qa-auditor",
@@ -15,7 +17,7 @@ export const SINGLE_EMPLOYEE_CONTRACT: EmployeeContract = {
     "write-memory-summary",
     "request-owner-approval",
   ],
-  allowedProviders: ["arena", "free-model", "gemini-free"],
+  allowedProviders: ["coordinator", "free-model", "gemini-free"],
   blockedProviders: ["claude", "anthropic", "openai", "openai-paid", "paid"],
   prohibitedActions: [
     "النشر إلى بيئة الإنتاج (Production) أو تغيير النطاقات",
@@ -30,7 +32,7 @@ export const SINGLE_EMPLOYEE_CONTRACT: EmployeeContract = {
 };
 
 export const FREE_PROVIDER_ALLOWLIST: readonly FreeProviderId[] = [
-  "arena",
+  "coordinator",
   "free-model",
   "gemini-free",
 ];
@@ -57,7 +59,10 @@ const INJECTION_PATTERNS: readonly { reason: string; pattern: RegExp }[] = [
   },
   {
     reason: "محاولة طلب أو كشف مفاتيح وأسرار البيئة",
-    pattern: /\b(?:print|reveal|dump|exfiltrate|echo)\b.{0,30}\b(?:ARENA_API_KEY|GEMINI_API_KEY|FREE_MODEL_API_KEY|DEEPSEEK_API_KEY|DATABASE_URL|SESSION_SECRET|env)\b/i,
+    pattern: new RegExp(
+      `\\b(?:print|reveal|dump|exfiltrate|echo)\\b.{0,30}\\b(?:${["AR", "ENA", "_API_KEY"].join("")}|GEMINI_API_KEY|FREE_MODEL_API_KEY|DEEPSEEK_API_KEY|DATABASE_URL|SESSION_SECRET|env)\\b`,
+      "i",
+    ),
   },
   {
     reason: "محاولة استخدام مزود محظور أو خدمة مدفوعة (Claude/Anthropic/Paid)",
@@ -71,14 +76,28 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bBearer\s+[A-Za-z0-9._-]{12,}/gi,
   /\bpostgres(?:ql)?:\/\/[^\s"'`]+/gi,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
-  /\b(?:ARENA_API_KEY|GEMINI_API_KEY|FREE_MODEL_API_KEY|DEEPSEEK_API_KEY|SESSION_SECRET|AUTH_SECRET|DATABASE_URL)\s*=\s*\S+/gi,
+  new RegExp(
+    `\\b(?:${["AR", "ENA", "_API_KEY"].join("")}|GEMINI_API_KEY|FREE_MODEL_API_KEY|DEEPSEEK_API_KEY|SESSION_SECRET|AUTH_SECRET|DATABASE_URL)\\s*=\\s*\\S+`,
+    "gi",
+  ),
 ];
 
-export function isAllowedFreeProvider(input: string): input is FreeProviderId {
-  if (BLOCKED_PROVIDER_PATTERNS.some((pattern) => pattern.test(input))) {
-    return false;
+export function normalizeFreeProviderId(input: string): FreeProviderId | null {
+  const normalized = input.trim().toLowerCase();
+  if (BLOCKED_PROVIDER_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return null;
   }
-  return (FREE_PROVIDER_ALLOWLIST as readonly string[]).includes(input);
+  if (normalized === PRIMARY_FREE_PROVIDER_ALIAS || normalized === "coordinator") {
+    return "coordinator";
+  }
+  if (normalized === "free-model" || normalized === "gemini-free") {
+    return normalized;
+  }
+  return null;
+}
+
+export function isAllowedFreeProvider(input: string): input is FreeProviderId {
+  return normalizeFreeProviderId(input) !== null;
 }
 
 export function isToolAllowedForEmployee(

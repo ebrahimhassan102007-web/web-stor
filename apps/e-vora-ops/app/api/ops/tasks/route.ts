@@ -15,7 +15,7 @@ export async function POST(request: Request) {
 
   const title = typeof body.title === "string" ? body.title : "";
   const objective = typeof body.objective === "string" ? body.objective : "";
-  const provider = typeof body.provider === "string" ? body.provider : "arena";
+  const provider = typeof body.provider === "string" ? body.provider : "coordinator";
   const idempotencyKey =
     typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined;
   const requiresApproval = Boolean(body.requiresApproval);

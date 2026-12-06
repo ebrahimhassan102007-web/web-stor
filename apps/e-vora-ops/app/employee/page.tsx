@@ -23,7 +23,7 @@ export default function EmployeeWorkbenchPage() {
           <span className="eyebrow">E‑VORA AI / SINGLE EMPLOYEE WORKBENCH</span>
           <h1>غرفة تشغيل الموظف الواحد والذاكرة</h1>
           <p>
-            تشغيل فعلي لموظف الجودة والمراقبة عبر Arena والنماذج المجانية فقط — بدون Claude أو خدمات مدفوعة
+            تشغيل فعلي لموظف الجودة والمراقبة عبر الموجه الرئيسي والنماذج المجانية فقط — بدون Claude أو خدمات مدفوعة
           </p>
         </div>
         <form action="/" method="get">

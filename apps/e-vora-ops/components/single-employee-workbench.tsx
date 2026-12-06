@@ -35,7 +35,7 @@ export function SingleEmployeeWorkbench({
   const [providers, setProviders] = useState<ProviderRow[]>(initialProviders);
   const [title, setTitle] = useState("");
   const [objective, setObjective] = useState("");
-  const [provider, setProvider] = useState<"arena" | "free-model" | "gemini-free">("arena");
+  const [provider, setProvider] = useState<"coordinator" | "free-model" | "gemini-free">("coordinator");
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -254,7 +254,7 @@ export function SingleEmployeeWorkbench({
           <div className="section-head">
             <div>
               <h2>موجه النماذج والحصة المجانية</h2>
-              <p>Arena والنماذج المجانية فقط — Claude والخدمات المدفوعة محظورة تمامًا</p>
+              <p>الموجه الرئيسي والنماذج المجانية فقط — Claude والخدمات المدفوعة محظورة تمامًا</p>
             </div>
             <span className="tag">
               {remainingQuota} / {state.quota.dailyLimitUnits} وحدة متبقية
@@ -327,11 +327,11 @@ export function SingleEmployeeWorkbench({
                   value={provider}
                   onChange={(event) =>
                     setProvider(
-                      event.target.value as "arena" | "free-model" | "gemini-free",
+                      event.target.value as "coordinator" | "free-model" | "gemini-free",
                     )
                   }
                 >
-                  <option value="arena">Arena (التنسيق الأساسي)</option>
+                  <option value="coordinator">الموجه الرئيسي (مجاني للتنسيق)</option>
                   <option value="free-model">Free Model (مجاني)</option>
                   <option value="gemini-free">Gemini Free Tier (مجاني)</option>
                 </select>

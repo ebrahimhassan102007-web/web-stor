@@ -2,10 +2,10 @@
 
 ## Current operational boundary
 
-This application (`apps/e-vora-ops`) runs independently from the `web-stor` storefront.
+This application (`apps/e-vora-ops`) runs independently from the E-VORA storefront.
 
 - **Active staffing**: 1 real operational employee only (`emp-qa-01` — `ops-qa-auditor`, QA & Operations Auditor).
-- **Allowed model providers**: `arena`, `free-model`, and `gemini-free` (free-only policy, hard-stop on quota exhaustion, zero paid fallback).
+- **Allowed model providers**: `coordinator`, `free-model`, and `gemini-free` (free-only policy, hard-stop on quota exhaustion, zero paid fallback).
 - **Explicitly blocked providers**: `claude`, `anthropic`, `openai`, and any paid API or billing fallback.
 - **Persistent isolated memory**: task summaries and approved SOPs only, stored in the isolated ops state store (`.ops-state.json` or `/tmp/e-vora-ops-state.json`) with automatic secret redaction and owner delete/clear controls.
 - **Endpoints**:
@@ -18,5 +18,5 @@ This application (`apps/e-vora-ops`) runs independently from the `web-stor` stor
 
 ## Strict project isolation
 
-- No connection to `web-stor` commerce database (`DATABASE_URL`), payments, wallets, fulfillment vault, or production storefront deployments.
+- No connection to the storefront commerce database (`DATABASE_URL`), payments, wallets, fulfillment vault, or production storefront deployments.
 - No autonomous production deploys, schema migrations, or external publishing.

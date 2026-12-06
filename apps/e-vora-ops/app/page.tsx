@@ -37,7 +37,7 @@ const FOUNDATION_ACTIVITY = [
     state: "نشط",
   },
   {
-    title: "تطبيق سياسة Arena والنماذج المجانية فقط",
+    title: "تطبيق سياسة الموجه الرئيسي والنماذج المجانية فقط",
     detail: "التوقف التلقائي عند نفاد الحصة المجانية، وحظر Claude والخدمات المدفوعة",
     state: "آمن",
   },
@@ -83,7 +83,7 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <span className="pulse" aria-hidden="true" /> موظف واحد نشط — Arena والمجاني فقط
+          <span className="pulse" aria-hidden="true" /> موظف واحد نشط — الموجه والمجاني فقط
         </div>
       </aside>
 
@@ -92,7 +92,7 @@ export default function Home() {
           <div>
             <span className="eyebrow">E‑VORA GROUP / AI OPERATIONS</span>
             <h1>مركز قيادة شركة الذكاء الاصطناعي</h1>
-            <p>تشغيل الموظف الواحد والذاكرة المعزولة والموافقات — مفصول تمامًا عن متجر web-stor</p>
+            <p>تشغيل الموظف الواحد والذاكرة المعزولة والموافقات — مفصول تمامًا عن متجر E-VORA</p>
           </div>
           <div className="owner">
             <span className="owner-dot" aria-hidden="true">م</span>
@@ -106,7 +106,7 @@ export default function Home() {
         <div className="notice" role="status">
           <b>نظام الموظف الواحد قيد التشغيل الآمن</b>
           <span>
-            يعمل حاليًا موظف واحد فقط (أمين — مهندس الجودة والمراقبة) عبر Arena والنماذج المجانية.
+            يعمل حاليًا موظف واحد فقط (أمين — مهندس الجودة والمراقبة) عبر الموجه الرئيسي والنماذج المجانية.
             Claude والخدمات المدفوعة وبيانات المتجر والإنتاج محظورة ومفصولة تمامًا.
           </span>
         </div>
@@ -120,7 +120,7 @@ export default function Home() {
           <a className="stat" href="#policies">
             <small>المزودون المعتمدون</small>
             <strong>03</strong>
-            <span>Arena والمجاني فقط</span>
+            <span>الموجه والمجاني فقط</span>
           </a>
           <a className="stat" href="#tasks">
             <small>سقف القرار الآلي</small>
@@ -130,7 +130,7 @@ export default function Home() {
           <a className="stat" href="#approvals">
             <small>تأثير على المتجر</small>
             <strong>00</strong>
-            <span>عزل كامل عن web-stor</span>
+            <span>عزل كامل عن المتجر</span>
           </a>
         </div>
 
@@ -165,7 +165,7 @@ export default function Home() {
               <div className="section-head">
                 <div>
                   <h2>موجه النماذج والحصة المجانية</h2>
-                  <p>Arena والنماذج المجانية فقط — Claude والخدمات المدفوعة محظورة</p>
+                  <p>الموجه الرئيسي والنماذج المجانية فقط — Claude والخدمات المدفوعة محظورة</p>
                 </div>
                 <span className="tag">
                   {initialState.quota.dailyLimitUnits} وحدة مجانية/يوم
@@ -295,7 +295,7 @@ export default function Home() {
           <div className="section-head">
             <div>
               <h2 id="policies-title">الإعدادات والسياسات</h2>
-              <p>حدود الصلاحيات المعتمدة في ميثاق التشغيل — Arena والمجاني أولًا وبموافقة بشرية للمخاطر</p>
+              <p>حدود الصلاحيات المعتمدة في ميثاق التشغيل — الموجه والمجاني أولًا وبموافقة بشرية للمخاطر</p>
             </div>
             <span className="tag">افتراضي: رفض</span>
           </div>
@@ -316,7 +316,7 @@ export default function Home() {
 
         <footer>
           <span>© E‑VORA AI Operations</span>
-          <span>الموظفون: 1 نشط • المزودون: Arena والمجاني فقط • المتجر: معزول تمامًا</span>
+          <span>الموظفون: 1 نشط • المزودون: الموجه والمجاني فقط • المتجر: معزول تمامًا</span>
         </footer>
       </section>
     </main>
