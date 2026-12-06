@@ -40,7 +40,9 @@ function parseOrigin(value: string | undefined): string | null {
       url.pathname !== "/" ||
       url.search ||
       url.hash ||
-      (process.env.NODE_ENV === "production" && url.protocol !== "https:")
+      (process.env.NODE_ENV === "production" &&
+        url.protocol !== "https:" &&
+        !isLoopbackHostname(url.hostname))
     ) {
       return null;
     }
@@ -48,6 +50,15 @@ function parseOrigin(value: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Loopback hosts may run over plain http even in production — local and CI
+ * production builds (`next start` on http://localhost) must still produce a
+ * valid callback origin. Non-loopback origins remain https-only in production.
+ */
+function isLoopbackHostname(hostname: string): boolean {
+  return ["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"].includes(hostname);
 }
 
 /** Never derive production OAuth callback origins from forwarded Host headers. */

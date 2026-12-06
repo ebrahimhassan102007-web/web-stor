@@ -20,16 +20,18 @@ type CartLine = {
   quantity: number;
   inputValue: string | null;
   lineTotalCents: number;
-  product: {
-    id: number;
-    slug: string;
-    name: string;
-    nameAr: string;
-    priceCents: number;
-    stock: number;
-    icon: string;
-    inputType: string;
-  };
+  /**
+   * GET /api/cart returns `CartLine` from `@/lib/cart` — a FLAT shape. The
+   * page used to read `line.product.*` (a nesting the API never produced),
+   * which threw as soon as the cart had an item. Keep this mirror honest.
+   */
+  name: string;
+  nameAr: string;
+  slug: string;
+  icon: string;
+  unitPriceCents: number;
+  stock: number;
+  inputType: string;
 };
 
 type CartData = {
@@ -103,14 +105,14 @@ export default function CartPage() {
 
   async function handleSaveForLater(line: CartLine) {
     addSavedProduct({
-      id: line.product.id,
-      slug: line.product.slug,
-      name: line.product.name,
-      nameAr: line.product.nameAr,
-      icon: line.product.icon,
-      priceCents: line.product.priceCents,
-      stock: line.product.stock,
-      inputType: line.product.inputType,
+      id: line.productId,
+      slug: line.slug,
+      name: line.name,
+      nameAr: line.nameAr,
+      icon: line.icon,
+      priceCents: line.unitPriceCents,
+      stock: line.stock,
+      inputType: line.inputType,
     });
     await setQuantity(line.id, 0);
   }
@@ -203,7 +205,7 @@ export default function CartPage() {
 
               {cart.items.map((line) => {
                 const busy = busyId === line.id;
-                const displayName = locName(line.product, locale);
+                const displayName = locName(line, locale);
                 return (
                   <article
                     key={line.id}
@@ -213,17 +215,17 @@ export default function CartPage() {
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3.5">
                       <Link
-                        href={`/products/${line.product.slug}`}
+                        href={`/products/${line.slug}`}
                         className="product-art h-16 w-16 shrink-0 rounded-lg border border-edge text-2xl sm:h-20 sm:w-20 sm:text-3xl"
                       >
                         <span className="product-art-mark" aria-hidden="true">
-                          {line.product.icon}
+                          {line.icon}
                         </span>
                       </Link>
 
                       <div className="min-w-0 flex-1">
                         <Link
-                          href={`/products/${line.product.slug}`}
+                          href={`/products/${line.slug}`}
                           className="line-clamp-2 text-sm font-bold hover:text-primary sm:text-base"
                         >
                           {displayName}
@@ -231,10 +233,10 @@ export default function CartPage() {
                         <p className="mt-0.5 text-xs text-muted">
                           {t.mp.cart.unitPrice}:{" "}
                           <span className="font-semibold text-foreground tabular-nums">
-                            {formatCents(line.product.priceCents, locale)}
+                            {formatCents(line.unitPriceCents, locale)}
                           </span>
                         </p>
-                        {formatInputBadge(line.product.inputType, line.inputValue)}
+                        {formatInputBadge(line.inputType, line.inputValue)}
 
                         {/* Quantity + Save for Later + Remove Action Row */}
                         <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs">
@@ -254,7 +256,7 @@ export default function CartPage() {
                             <button
                               type="button"
                               aria-label={t.add.increase}
-                              disabled={busy || line.quantity >= line.product.stock}
+                              disabled={busy || line.quantity >= line.stock}
                               onClick={() => void setQuantity(line.id, line.quantity + 1)}
                               className="h-8 w-8 font-bold text-muted transition hover:bg-hover hover:text-foreground disabled:opacity-40"
                             >
