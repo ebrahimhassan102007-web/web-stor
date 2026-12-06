@@ -95,29 +95,32 @@ export default function Home() {
           </span>
         </div>
 
-        <section className="hq-stage" aria-label="تصور ثلاثي الأبعاد لمقر E-VORA">
+        <section className="hq-stage hq-campus" aria-label="مقر E-VORA ثلاثي الأبعاد — خريطة الأقسام">
           <div className="hq-copy">
-            <span className="stage-kicker">LIVE HQ CONCEPT · 3D COMMAND SPACE</span>
-            <h2>مقر E‑VORA الذكي</h2>
-            <p>مساحة قيادة موحّدة — الأقسام والوكلاء والمهام في مشهد واحد</p>
-            <div className="stage-chips"><span>12 قسمًا منظمًا</span><span>4 مزودين مسجلين</span><span>وضع آمن</span></div>
+            <span className="stage-kicker">E‑VORA · VIRTUAL HEADQUARTERS</span>
+            <h2>مقر الشركة — جولة بين الأقسام</h2>
+            <p>مبنى ثلاثي الأبعاد بمنظور علوي مائل، وكل غرفة تمثل قسمًا مستقلًا في الشركة</p>
+            <div className="stage-chips"><span>12 غرفة / قسم</span><span>منظور 3D متساوي القياس</span><span>وضع آمن</span></div>
           </div>
-          <div className="hq-scene" aria-hidden="true">
-            <div className="scene-orbit orbit-one" /><div className="scene-orbit orbit-two" />
-            <div className="scene-glow" />
-            <div className="hq-platform platform-back" />
-            <div className="hq-platform platform-mid" />
-            <div className="hq-platform platform-front" />
-            <div className="hq-tower tower-main"><i /><i /><i /><b>E</b></div>
-            <div className="hq-tower tower-left"><i /><i /><i /></div>
-            <div className="hq-tower tower-right"><i /><i /><i /></div>
-            <div className="hq-tower tower-small"><i /><i /></div>
-            <div className="scene-node node-a"><span>AI</span></div>
-            <div className="scene-node node-b"><span>OPS</span></div>
-            <div className="scene-node node-c"><span>HQ</span></div>
-            <div className="scene-beam beam-a" /><div className="scene-beam beam-b" />
+          <div className="campus-viewport">
+            <div className="campus-floor">
+              <div className="campus-grid" aria-label="خريطة أقسام المقر">
+                {DEPARTMENTS.map((department, index) => (
+                  <a className={`campus-room room-${index + 1} ${department.tone}`}
+                    href={`#${departmentAnchor(department.slug)}`} key={department.slug}
+                    title={`افتح قسم ${department.name}`}>
+                    <span className="room-desk" aria-hidden="true" />
+                    <b>{department.name}</b>
+                    <small>{department.status}</small>
+                  </a>
+                ))}
+                <div className="campus-lobby"><b>E‑VORA</b><span>الاستقبال والممر الرئيسي</span></div>
+                <div className="campus-garden garden-one" aria-hidden="true" />
+                <div className="campus-garden garden-two" aria-hidden="true" />
+              </div>
+            </div>
           </div>
-          <div className="scene-caption"><span className="caption-dot" /> تصور بصري للمقر — الوكلاء والعمليات الفعلية ستظهر عند تفعيلها</div>
+          <div className="scene-caption"><span className="caption-dot" /> اضغط على أي غرفة للانتقال إلى القسم — تصور مكاني، وليس تشغيلًا فعليًا للوكلاء</div>
         </section>
 
         <div className="stats" aria-label="مؤشرات التأسيس">
