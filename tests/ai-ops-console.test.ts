@@ -118,6 +118,35 @@ test("ops console lockfile exists and matches package.json so Vercel npm ci succ
   assert.equal(pkg.scripts.postbuild, "npm run smoke");
 });
 
+test("ops console emits locked-down CSP and browser security headers without weakening prod scripts", async () => {
+  const { securityHeaders } = await import("../apps/e-vora-ops/next.config");
+  const headers = new Map(securityHeaders.map((h) => [h.key.toLowerCase(), h.value]));
+
+  const csp = headers.get("content-security-policy") ?? "";
+  for (const directive of [
+    "default-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ]) {
+    assert.ok(csp.includes(directive), `CSP must include ${directive}`);
+  }
+  assert.equal(/https?:\/\//.test(csp), false, "CSP must not allow any external origin");
+  assert.equal(headers.get("x-frame-options"), "DENY");
+  assert.equal(headers.get("x-content-type-options"), "nosniff");
+  assert.equal(headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.equal(headers.get("cross-origin-resource-policy"), "same-origin");
+  assert.equal(headers.get("referrer-policy"), "no-referrer");
+  assert.equal(headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.ok(headers.get("permissions-policy")?.includes("camera=()"));
+
+  const source = readFileSync("apps/e-vora-ops/next.config.ts", "utf8");
+  assert.ok(source.includes('isProd ? "" : " \'unsafe-eval\'"'), "unsafe-eval must be dev-only");
+  assert.ok(source.includes("Strict-Transport-Security"), "HSTS must be emitted in production");
+  assert.ok(source.includes("poweredByHeader: false"), "X-Powered-By must stay disabled");
+});
+
 test("ops console pins its own bundler/tracing root and nested build output stays out of git, TS and ESLint", () => {
   const nextConfig = readFileSync("apps/e-vora-ops/next.config.ts", "utf8");
   assert.match(nextConfig, /turbopack:\s*\{\s*root:\s*appRoot/);

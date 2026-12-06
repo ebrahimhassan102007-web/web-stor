@@ -54,6 +54,47 @@ async function main(): Promise<number> {
     const response = await fetch(`${BASE}/`, { redirect: "manual" });
     results["/"] = response.status;
     if (response.status !== 200) failures.push(`/ -> ${response.status}`);
+
+    // Security headers must be emitted by the running production server.
+    const expectedHeaders: Record<string, string> = {
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-resource-policy": "same-origin",
+      "x-permitted-cross-domain-policies": "none",
+      "referrer-policy": "no-referrer",
+      "x-robots-tag": "noindex, nofollow",
+    };
+    const headerIssues: string[] = [];
+    for (const [name, expected] of Object.entries(expectedHeaders)) {
+      if (response.headers.get(name) !== expected) headerIssues.push(name);
+    }
+    if (!response.headers.get("strict-transport-security")?.includes("max-age=63072000")) {
+      headerIssues.push("strict-transport-security");
+    }
+    if (!response.headers.get("permissions-policy")?.includes("camera=()")) {
+      headerIssues.push("permissions-policy");
+    }
+    const csp = response.headers.get("content-security-policy") ?? "";
+    for (const directive of [
+      "default-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "upgrade-insecure-requests",
+    ]) {
+      if (!csp.includes(directive)) headerIssues.push(`csp:${directive.split(" ")[0]}`);
+    }
+    if (csp.includes("'unsafe-eval'") || /connect-src[^;]*\swss?:/.test(csp)) {
+      headerIssues.push("csp:prod-relaxation");
+    }
+    if (response.headers.get("x-powered-by")) headerIssues.push("x-powered-by");
+    results["security headers"] = headerIssues.length === 0 ? "ok" : headerIssues.join(",");
+    if (headerIssues.length > 0) {
+      failures.push(`missing or weak security headers: ${headerIssues.join(",")}`);
+    }
+
     const html = await response.text();
 
     const audit = auditConsoleHtml(html);

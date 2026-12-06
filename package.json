@@ -5,6 +5,11 @@
   "engines": {
     "node": "22.x"
   },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.4"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
