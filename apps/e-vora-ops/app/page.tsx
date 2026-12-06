@@ -95,6 +95,31 @@ export default function Home() {
           </span>
         </div>
 
+        <section className="hq-stage" aria-label="تصور ثلاثي الأبعاد لمقر E-VORA">
+          <div className="hq-copy">
+            <span className="stage-kicker">LIVE HQ CONCEPT · 3D COMMAND SPACE</span>
+            <h2>مقر E‑VORA الذكي</h2>
+            <p>مساحة قيادة موحّدة — الأقسام والوكلاء والمهام في مشهد واحد</p>
+            <div className="stage-chips"><span>12 قسمًا منظمًا</span><span>4 مزودين مسجلين</span><span>وضع آمن</span></div>
+          </div>
+          <div className="hq-scene" aria-hidden="true">
+            <div className="scene-orbit orbit-one" /><div className="scene-orbit orbit-two" />
+            <div className="scene-glow" />
+            <div className="hq-platform platform-back" />
+            <div className="hq-platform platform-mid" />
+            <div className="hq-platform platform-front" />
+            <div className="hq-tower tower-main"><i /><i /><i /><b>E</b></div>
+            <div className="hq-tower tower-left"><i /><i /><i /></div>
+            <div className="hq-tower tower-right"><i /><i /><i /></div>
+            <div className="hq-tower tower-small"><i /><i /></div>
+            <div className="scene-node node-a"><span>AI</span></div>
+            <div className="scene-node node-b"><span>OPS</span></div>
+            <div className="scene-node node-c"><span>HQ</span></div>
+            <div className="scene-beam beam-a" /><div className="scene-beam beam-b" />
+          </div>
+          <div className="scene-caption"><span className="caption-dot" /> تصور بصري للمقر — الوكلاء والعمليات الفعلية ستظهر عند تفعيلها</div>
+        </section>
+
         <div className="stats" aria-label="مؤشرات التأسيس">
           <a className="stat" href="#departments">
             <small>الأقسام المعرفة</small>
