@@ -24,8 +24,10 @@ import {
   orders,
   products,
   sellerApplicationEvents,
+  sellerMarketplaces,
   sellerProfiles,
 } from "../db/schema";
+import type { MarketplaceSlug } from "../marketplaces";
 import type { SellerPayoutOrder } from "./payout-policy";
 import {
   isReservedStoreSlug,
@@ -84,6 +86,35 @@ export type SellerApplicationOutcome =
  * The profile is never created as approved: status starts `pending` and only
  * the owner CLI can move it.
  */
+async function syncInitialSellerHubs(
+  database: SellerStoreDatabase,
+  sellerId: string,
+  application: SellerApplyInput,
+  now: Date,
+): Promise<void> {
+  const hubs: MarketplaceSlug[] = application.marketplaces?.length
+    ? application.marketplaces
+    : ["gaming"];
+  const role = application.advertiserRole ?? "seller";
+  try {
+    const check = await database.execute<{ ready: boolean }>(
+      sql`SELECT to_regclass('public.seller_marketplaces') IS NOT NULL AS ready`,
+    );
+    const rows = (check as unknown as { rows?: Array<{ ready: boolean }> }).rows ??
+      (Array.isArray(check) ? (check as Array<{ ready: boolean }>) : []);
+    if (!rows[0]?.ready) return;
+    await database.delete(sellerMarketplaces).where(eq(sellerMarketplaces.sellerId, sellerId));
+    for (const marketplaceSlug of hubs) {
+      await database
+        .insert(sellerMarketplaces)
+        .values({ sellerId, marketplaceSlug, advertiserRole: role, createdAt: now })
+        .onConflictDoNothing();
+    }
+  } catch {
+    // Non-fatal on un-migrated schemas (pre-0012).
+  }
+}
+
 export async function createSellerApplication(
   database: SellerStoreDatabase,
   input: {
@@ -120,6 +151,7 @@ export async function createSellerApplication(
       storeDescription: input.application.storeDescription ?? "",
       phone: input.application.phone,
       country: input.application.country,
+      businessType: input.application.advertiserRole ?? "seller",
       status: "pending",
       termsAcceptedAt: now,
       termsVersion: SELLER_TERMS_VERSION,
@@ -150,6 +182,7 @@ export async function createSellerApplication(
     metadata: { source: input.source ?? "onboarding", status: "pending" },
     createdAt: now,
   });
+  await syncInitialSellerHubs(database, created.id, input.application, now);
 
   return { ok: true, seller: created };
 }
@@ -194,6 +227,7 @@ export async function updatePendingSellerApplication(
       storeDescription: input.application.storeDescription ?? "",
       phone: input.application.phone,
       country: input.application.country,
+      businessType: input.application.advertiserRole ?? "seller",
       termsAcceptedAt: now,
       termsVersion: SELLER_TERMS_VERSION,
       updatedAt: now,
@@ -210,6 +244,7 @@ export async function updatePendingSellerApplication(
       reason: "registration re-claimed by the mailbox owner",
       createdAt: now,
     });
+    await syncInitialSellerHubs(database, updated.id, input.application, now);
     return { ok: true, seller: updated };
   }
 

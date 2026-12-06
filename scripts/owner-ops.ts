@@ -43,6 +43,10 @@ import * as schema from "../src/lib/db/schema";
 import { resolveDatabaseUrl } from "../src/lib/db/config";
 import { runEphemeralHygiene } from "../src/lib/db/hygiene";
 import { banKeyForIp } from "../src/lib/security/threat-actor";
+import {
+  listListingImageMeta,
+  moderateMarketplaceListing,
+} from "../src/lib/marketplace/listing-store";
 import type { BanSnapshot } from "../src/lib/security/threat-policy";
 import { normalizePromoCode } from "../src/lib/wallet-math";
 import { resolveOrderDisputeInTransaction } from "../src/lib/marketplace/disputes";
@@ -159,6 +163,7 @@ async function main(): Promise<void> {
         "  orders    refund <orderNumber> [--reason ...] [--dry-run]",
         "  cleanup   [--dry-run] [--limit 500]        bounded ephemeral-state purge",
         "  sellers   list [--status pending] | approve <sellerId> | suspend <sellerId>",
+        "  listings  list [--status pending] [--hub <slug>] | show <id> | approve <id> | reject <id> --note \"...\"",
         "  disputes  list [--status open] | resolve <disputeId> --action=refund|reject --note \"...\"",
         "  vault     rotate-keys [--dry-run] [--limit 5000]   re-wrap v2 DEKs / upgrade v1 rows",
       ].join("\n"),
@@ -190,6 +195,9 @@ async function main(): Promise<void> {
         break;
       case "sellers":
         await sellers(db, args);
+        break;
+      case "listings":
+        await listings(db, args);
         break;
       case "disputes":
         await disputes(db, args);
@@ -980,6 +988,112 @@ async function disputes(db: OpsDb, args: Args): Promise<void> {
   }
 
   throw new Error("Unknown disputes sub-command (list|resolve).");
+}
+
+/* ------------------------------------------------------------------ */
+/* listings (national marketplace hubs moderation)                    */
+/* ------------------------------------------------------------------ */
+
+async function listings(db: OpsDb, args: Args): Promise<void> {
+  const [sub = "list", id] = args.rest;
+
+  if (sub === "list") {
+    const status = flagString(args, "status");
+    const hub = flagString(args, "hub");
+    const limit = Math.min(Math.max(flagNumber(args, "limit", 40), 1), 200);
+    const conditions = [
+      ...(status ? [eq(schema.marketplaceListings.status, status as never)] : []),
+      ...(hub ? [eq(schema.marketplaceListings.marketplaceSlug, hub as never)] : []),
+    ];
+    const rows = await db
+      .select({
+        id: schema.marketplaceListings.id,
+        hub: schema.marketplaceListings.marketplaceSlug,
+        status: schema.marketplaceListings.status,
+        rev: schema.marketplaceListings.revision,
+        approvedRev: schema.marketplaceListings.approvedRevision,
+        priceEgp: schema.marketplaceListings.priceEgp,
+        governorate: schema.marketplaceListings.governorate,
+        seller: schema.sellerProfiles.storeSlug,
+        title: schema.marketplaceListings.title,
+      })
+      .from(schema.marketplaceListings)
+      .innerJoin(
+        schema.sellerProfiles,
+        eq(schema.marketplaceListings.sellerId, schema.sellerProfiles.id),
+      )
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(schema.marketplaceListings.submittedAt), desc(schema.marketplaceListings.updatedAt))
+      .limit(limit);
+    table(rows.map((r) => ({ ...r, title: r.title.slice(0, 40) })));
+    return;
+  }
+
+  if (sub === "show") {
+    if (!id) throw new Error("Usage: npm run ops -- listings show <listingId>");
+    const [row] = await db
+      .select()
+      .from(schema.marketplaceListings)
+      .where(eq(schema.marketplaceListings.id, id))
+      .limit(1);
+    if (!row) throw new Error(`Listing ${id} not found.`);
+    const images = await listListingImageMeta(db, row.id);
+    console.log(
+      JSON.stringify(
+        {
+          id: row.id,
+          hub: row.marketplaceSlug,
+          category: row.category,
+          status: row.status,
+          revision: row.revision,
+          approvedRevision: row.approvedRevision,
+          title: row.title,
+          priceType: row.priceType,
+          priceEgp: row.priceEgp,
+          pricePeriod: row.pricePeriod,
+          governorate: row.governorate,
+          city: row.city,
+          area: row.area,
+          advertiserRole: row.advertiserRole,
+          contactMethod: row.contactMethod,
+          attributes: row.attributes,
+          imageCount: images.length,
+          moderationReason: row.moderationReason,
+          submittedAt: row.submittedAt,
+          publishedAt: row.publishedAt,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (sub === "approve" || sub === "reject") {
+    if (!id) throw new Error(`Usage: npm run ops -- listings ${sub} <listingId> [--note "..."]`);
+    const note = flagString(args, "note") ?? flagString(args, "reason") ?? "";
+    const result = await moderateMarketplaceListing(db, {
+      actorId: null,
+      listingId: id,
+      decision: sub,
+      reason: note,
+    });
+    if (!result.ok) {
+      throw new Error(`Unable to ${sub} listing ${id}: ${result.error}`);
+    }
+    await db.insert(schema.securityAuditLog).values({
+      event: sub === "approve" ? "owner_listing_approved" : "owner_listing_rejected",
+      detail: `listing=${id} hub=${result.listing.marketplaceSlug} rev=${result.listing.revision}`,
+    });
+    console.log(
+      sub === "approve"
+        ? `Approved listing ${id} (hub=${result.listing.marketplaceSlug}, revision=${result.listing.revision}).`
+        : `Rejected listing ${id} (reason saved).`,
+    );
+    return;
+  }
+
+  throw new Error("Unknown listings sub-command (list|show|approve|reject).");
 }
 
 /* ------------------------------------------------------------------ */

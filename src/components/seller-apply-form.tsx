@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { csrfFetch } from "@/lib/security/csrf-client";
 import { useI18n } from "@/components/locale-provider";
+import {
+  ADVERTISER_ROLE_OPTIONS,
+  marketplaces,
+  type AdvertiserRole,
+  type MarketplaceSlug,
+} from "@/lib/marketplaces";
 
 type ApplyResponse = { ok?: boolean; error?: string };
 
@@ -13,20 +19,33 @@ type ApplyResponse = { ok?: boolean; error?: string };
  * yet, including Google-only accounts. The application always lands `pending`.
  */
 export function SellerApplyForm() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const ar = locale === "ar";
   const [storeName, setStoreName] = useState("");
   const [storeSlug, setStoreSlug] = useState("");
   const [storeDescription, setStoreDescription] = useState("");
   const [phone, setPhone] = useState("");
-  const [country, setCountry] = useState("");
+  const [country, setCountry] = useState("EG");
+  const [advertiserRole, setAdvertiserRole] = useState<AdvertiserRole>("seller");
+  const [selectedHubs, setSelectedHubs] = useState<MarketplaceSlug[]>(["gaming"]);
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
 
+  function toggleHub(slug: MarketplaceSlug) {
+    setSelectedHubs((prev) =>
+      prev.includes(slug) ? prev.filter((item) => item !== slug) : [...prev, slug],
+    );
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (selectedHubs.length === 0) {
+      setError(ar ? "اختر متجرًا متخصصًا واحدًا على الأقل." : "Select at least one marketplace.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -39,6 +58,8 @@ export function SellerApplyForm() {
           storeDescription,
           phone,
           country,
+          advertiserRole,
+          marketplaces: selectedHubs,
           termsAccepted: terms,
         }),
       });
@@ -152,6 +173,46 @@ export function SellerApplyForm() {
           />
         </div>
       </div>
+
+      <div>
+        <label htmlFor="seller-role" className="mb-1.5 block text-sm font-medium">
+          {ar ? "صفتك كمعلن" : "Advertiser role"}
+        </label>
+        <select
+          id="seller-role"
+          value={advertiserRole}
+          onChange={(e) => setAdvertiserRole(e.target.value as AdvertiserRole)}
+          className="input-dark"
+        >
+          {ADVERTISER_ROLE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt[locale]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <p className="mb-2 text-sm font-medium">
+          {ar ? "اختر المتاجر التي ستبيع فيها (متجر واحد أو أكثر)" : "Select marketplaces you will list in"}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {marketplaces.map((m) => (
+            <label
+              key={m.slug}
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-edge bg-raised/40 px-3 py-2 text-xs font-semibold"
+            >
+              <input
+                type="checkbox"
+                checked={selectedHubs.includes(m.slug)}
+                onChange={() => toggleHub(m.slug)}
+              />
+              <span>{ar ? m.name : m.nameEn}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
       <label className="flex items-start gap-2 text-sm text-muted">
         <input
           type="checkbox"

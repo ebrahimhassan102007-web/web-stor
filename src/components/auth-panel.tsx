@@ -10,6 +10,12 @@ import { useI18n } from "@/components/locale-provider";
 import { HoneypotField } from "@/components/honeypot-field";
 import { HONEYPOT_FIELD } from "@/lib/security/honeypot";
 import { normalizeVerificationDigits } from "@/lib/security/digits";
+import {
+  ADVERTISER_ROLE_OPTIONS,
+  marketplaces as hubDefinitions,
+  type AdvertiserRole,
+  type MarketplaceSlug,
+} from "@/lib/marketplaces";
 
 type AuthPanelProps = {
   initialEmail?: string;
@@ -81,7 +87,9 @@ export function AuthPanel({
   const [storeSlug, setStoreSlug] = useState("");
   const [storeDescription, setStoreDescription] = useState("");
   const [storePhone, setStorePhone] = useState("");
-  const [storeCountry, setStoreCountry] = useState("");
+  const [storeCountry, setStoreCountry] = useState("EG");
+  const [advertiserRole, setAdvertiserRole] = useState<AdvertiserRole>("seller");
+  const [selectedHubs, setSelectedHubs] = useState<MarketplaceSlug[]>(["gaming"]);
   const [storeTerms, setStoreTerms] = useState(false);
   const [stage, setStage] = useState<"credentials" | "verification" | "two-factor">(initialTwoFactor ? "two-factor" : "credentials");
   const [twoFactorCode, setTwoFactorCode] = useState("");
@@ -133,6 +141,8 @@ export function AuthPanel({
                   storeDescription,
                   storePhone,
                   storeCountry,
+                  advertiserRole,
+                  marketplaces: selectedHubs,
                   termsAccepted: storeTerms,
                 }
               : {}),
@@ -606,6 +616,49 @@ export function AuthPanel({
                         dir="ltr"
                         className="input-dark"
                       />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="auth-advertiser-role" className="mb-1.5 block text-sm font-medium">
+                      {locale === "ar" ? "صفتك كمعلن" : "Advertiser role"}
+                    </label>
+                    <select
+                      id="auth-advertiser-role"
+                      value={advertiserRole}
+                      onChange={(e) => setAdvertiserRole(e.target.value as AdvertiserRole)}
+                      className="input-dark"
+                    >
+                      {ADVERTISER_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt[locale]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium">
+                      {locale === "ar" ? "المتاجر التي تعمل بها" : "Specialist marketplaces"}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {hubDefinitions.map((m) => (
+                        <label
+                          key={m.slug}
+                          className="flex cursor-pointer items-center gap-2 rounded-lg border border-edge bg-raised/40 px-2.5 py-1.5 text-xs font-semibold"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedHubs.includes(m.slug)}
+                            onChange={() =>
+                              setSelectedHubs((prev) =>
+                                prev.includes(m.slug)
+                                  ? prev.filter((item) => item !== m.slug)
+                                  : [...prev, m.slug],
+                              )
+                            }
+                          />
+                          <span>{locale === "ar" ? m.name : m.nameEn}</span>
+                        </label>
+                      ))}
                     </div>
                   </div>
                   <label className="flex items-start gap-2 text-sm text-muted">

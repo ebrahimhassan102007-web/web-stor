@@ -13,7 +13,21 @@ import {
   loadSellerPayoutOrders,
 } from "@/lib/marketplace/seller-store";
 import { SELLER_GATE_KEYS } from "@/lib/marketplace/seller-gate";
+import { getMarketplace, type AdvertiserRole, type MarketplaceSlug } from "@/lib/marketplaces";
+import {
+  isMarketplaceStorageReady,
+  listListingImageMeta,
+  listSellerHubs,
+  listSellerMarketplaceInquiries,
+  listSellerMarketplaceListings,
+} from "@/lib/marketplace/listing-store";
 import { SellerApplyForm } from "@/components/seller-apply-form";
+import {
+  SellerListingsManager,
+  type SellerHubSelectionView,
+  type SellerInquiryView,
+  type SellerListingItem,
+} from "@/components/seller-listings-manager";
 import {
   SellerWorkspace,
   type SellerOrderLineView,
@@ -31,14 +45,21 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function SellerPage() {
-  const [{ locale, t }, context] = await Promise.all([
+export default async function SellerPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ locale, t }, context, params] = await Promise.all([
     getI18n(),
     loadSellerContext(),
+    searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>),
   ]);
   if (!context) redirect("/login?next=%2Fseller");
   const ar = locale === "ar";
   const { seller, gates } = context;
+  const rawHub = Array.isArray(params.hub) ? params.hub[0] : params.hub;
+  const requestedHub = getMarketplace(rawHub)?.slug;
 
   const statusLabel = !seller
     ? ""
@@ -56,9 +77,14 @@ export default async function SellerPage() {
   let settledOrders = 0;
   let vaultStock = 0;
   let recentLines: SellerOrderLineView[] = [];
+  let hubStorageReady = false;
+  let sellerHubs: SellerHubSelectionView[] = [];
+  let sellerListings: SellerListingItem[] = [];
+  let sellerInquiries: SellerInquiryView[] = [];
 
   if (seller) {
-    const [productRows, payoutOrders, allCategories, sealedCodes, orderLineRows] =
+    hubStorageReady = await isMarketplaceStorageReady(db);
+    const [productRows, payoutOrders, allCategories, sealedCodes, orderLineRows, hubsRows, listingRows, inquiryRows] =
       await Promise.all([
         listSellerProducts(db, seller.id),
         loadSellerPayoutOrders(db, seller.id),
@@ -98,7 +124,52 @@ export default async function SellerPage() {
           )
           .orderBy(desc(orders.createdAt))
           .limit(20),
+        hubStorageReady ? listSellerHubs(db, seller.id) : Promise.resolve([]),
+        hubStorageReady ? listSellerMarketplaceListings(db, seller.id) : Promise.resolve([]),
+        hubStorageReady ? listSellerMarketplaceInquiries(db, seller.id) : Promise.resolve([]),
       ]);
+
+    const imageEntries = await Promise.all(
+      listingRows.map(async (row) => [row.listing.id, await listListingImageMeta(db, row.listing.id)] as const),
+    );
+    const imagesByListing = new Map(imageEntries);
+
+    sellerHubs = hubsRows.map((h) => ({
+      marketplaceSlug: h.marketplaceSlug as MarketplaceSlug,
+      advertiserRole: h.advertiserRole as AdvertiserRole,
+    }));
+    sellerListings = listingRows.map((row) => ({
+      id: row.listing.id,
+      marketplaceSlug: row.listing.marketplaceSlug,
+      category: row.listing.category,
+      title: row.listing.title,
+      description: row.listing.description,
+      priceType: row.listing.priceType,
+      priceEgp: row.listing.priceEgp,
+      pricePeriod: row.listing.pricePeriod,
+      governorate: row.listing.governorate,
+      city: row.listing.city,
+      area: row.listing.area,
+      advertiserRole: row.listing.advertiserRole,
+      contactMethod: row.listing.contactMethod,
+      contactPhone: row.listing.contactPhone,
+      attributes: (row.listing.attributes ?? {}) as Record<string, unknown>,
+      status: row.listing.status,
+      moderationReason: row.listing.moderationReason,
+      updatedAtIso: row.listing.updatedAt.toISOString(),
+      images: imagesByListing.get(row.listing.id) ?? [],
+    }));
+    sellerInquiries = inquiryRows.map((q) => ({
+      id: q.id,
+      listingId: q.listingId,
+      listingTitle: q.listingTitle,
+      senderName: q.senderName,
+      contactValue: q.contactValue,
+      preferredContact: q.preferredContact,
+      message: q.message,
+      status: q.status,
+      createdAtIso: q.createdAt.toISOString(),
+    }));
 
     products = productRows;
     categoryRows = allCategories;
@@ -367,7 +438,22 @@ export default async function SellerPage() {
           </div>
         </section>
       ) : (
-        <SellerWorkspace
+        <div className="space-y-6">
+          <SellerListingsManager
+            storageReady={hubStorageReady}
+            canPublish={gates.ready}
+            defaultPhone={seller.phone ?? ""}
+            defaultRole={
+              seller.businessType === "owner" || seller.businessType === "broker"
+                ? seller.businessType
+                : "seller"
+            }
+            initialHub={requestedHub}
+            initialSelectedHubs={sellerHubs}
+            initialListings={sellerListings}
+            initialInquiries={sellerInquiries}
+          />
+          <SellerWorkspace
           products={products.map((product) => ({
             id: product.id,
             slug: product.slug,
@@ -410,6 +496,7 @@ export default async function SellerPage() {
           }))}
           canPublish={gates.ready}
         />
+        </div>
       )}
     </div>
   );

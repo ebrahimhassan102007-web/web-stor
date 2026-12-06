@@ -1,11 +1,14 @@
 import {
+  bigint,
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -14,6 +17,13 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type {
+  AdvertiserRole,
+  ContactMethod,
+  ListingStatus,
+  MarketplaceSlug,
+  PriceType,
+} from "../marketplaces";
 
 /* ------------------------------------------------------------------ */
 /* Categories                                                          */
@@ -931,6 +941,189 @@ export const securityBans = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* National specialist marketplaces (0012)                             */
+/* ------------------------------------------------------------------ */
+
+/** PostgreSQL `bytea` mapped to Node `Buffer` (works on both `pg` and PGlite). */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType() {
+    return "bytea";
+  },
+  toDriver(value) {
+    return value;
+  },
+  fromDriver(value) {
+    return Buffer.isBuffer(value) ? value : Buffer.from(value);
+  },
+});
+
+const MARKETPLACE_SLUG_SQL = sql`('gaming','homes','tech','furniture','vehicles','services','fashion','digital')`;
+const GOVERNORATE_SQL = sql`('cairo','giza','alexandria','qalyubia','sharqia','dakahlia','gharbia','monufia','beheira','kafr-el-sheikh','damietta','port-said','ismailia','suez','north-sinai','south-sinai','fayoum','beni-suef','minya','asyut','sohag','qena','luxor','aswan','red-sea','new-valley','matrouh','all')`;
+
+/** Hubs a seller/broker has explicitly chosen to publish in. */
+export const sellerMarketplaces = pgTable(
+  "seller_marketplaces",
+  {
+    sellerId: uuid("seller_id")
+      .notNull()
+      .references(() => sellerProfiles.id, { onDelete: "cascade" }),
+    marketplaceSlug: varchar("marketplace_slug", { length: 32 }).$type<MarketplaceSlug>().notNull(),
+    advertiserRole: varchar("advertiser_role", { length: 16 }).$type<AdvertiserRole>().notNull().default("seller"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sellerId, t.marketplaceSlug] }),
+    index("seller_marketplaces_slug_idx").on(t.marketplaceSlug),
+    check("seller_marketplaces_slug_known", sql`${t.marketplaceSlug} IN ${MARKETPLACE_SLUG_SQL}`),
+    check("seller_marketplaces_role_known", sql`${t.advertiserRole} IN ('owner','seller','broker')`),
+  ],
+);
+
+/**
+ * Classifieds / specialist-marketplace listing.
+ *
+ * Completely separate from digital-goods `products`, checkout, wallet and
+ * escrow: buyers contact the advertiser through the declared allowed channel
+ * or an on-platform inquiry. Nothing here moves money.
+ *
+ * `revision` increments on every seller content or photo change; a row can
+ * only be `published` while `approved_revision = revision` (enforced by CHECK),
+ * so editing a live ad always sends it back through owner moderation.
+ */
+export const marketplaceListings = pgTable(
+  "marketplace_listings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sellerId: uuid("seller_id")
+      .notNull()
+      .references(() => sellerProfiles.id, { onDelete: "cascade" }),
+    marketplaceSlug: varchar("marketplace_slug", { length: 32 }).$type<MarketplaceSlug>().notNull(),
+    category: varchar("category", { length: 48 }).notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description").notNull(),
+    priceType: varchar("price_type", { length: 16 }).$type<PriceType>().notNull().default("fixed"),
+    /** Whole Egyptian pounds (EGP). 0 only when `price_type = 'on-request'`. */
+    priceEgp: bigint("price_egp", { mode: "number" }).notNull().default(0),
+    pricePeriod: varchar("price_period", { length: 24 }).notNull().default("total"),
+    governorate: varchar("governorate", { length: 48 }).notNull(),
+    city: varchar("city", { length: 96 }).notNull(),
+    area: varchar("area", { length: 96 }).notNull().default(""),
+    advertiserRole: varchar("advertiser_role", { length: 16 }).$type<AdvertiserRole>().notNull().default("seller"),
+    contactMethod: varchar("contact_method", { length: 16 }).$type<ContactMethod>().notNull().default("platform-inbox"),
+    /** Canonical `20XXXXXXXXXX`; empty when `platform-inbox`. */
+    contactPhone: varchar("contact_phone", { length: 32 }).notNull().default(""),
+    attributes: jsonb("attributes")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    status: varchar("status", { length: 16 }).$type<ListingStatus>().notNull().default("draft"),
+    moderationReason: varchar("moderation_reason", { length: 512 }).notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    approvedRevision: integer("approved_revision").notNull().default(0),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("marketplace_listings_public_idx").on(t.marketplaceSlug, t.status, t.publishedAt),
+    index("marketplace_listings_seller_idx").on(t.sellerId, t.status, t.createdAt),
+    index("marketplace_listings_governorate_idx").on(t.governorate, t.marketplaceSlug),
+    index("marketplace_listings_category_idx").on(t.marketplaceSlug, t.category),
+    index("marketplace_listings_attributes_idx").using("gin", t.attributes),
+    index("marketplace_listings_moderation_idx").on(t.status, t.submittedAt),
+    check("marketplace_listings_slug_known", sql`${t.marketplaceSlug} IN ${MARKETPLACE_SLUG_SQL}`),
+    check("marketplace_listings_status_known", sql`${t.status} IN ('draft','pending','published','rejected','paused','archived')`),
+    check("marketplace_listings_role_known", sql`${t.advertiserRole} IN ('owner','seller','broker')`),
+    check("marketplace_listings_price_type_known", sql`${t.priceType} IN ('fixed','negotiable','on-request')`),
+    check("marketplace_listings_price_shape", sql`(${t.priceType} = 'on-request' AND ${t.priceEgp} = 0) OR (${t.priceType} IN ('fixed','negotiable') AND ${t.priceEgp} > 0 AND ${t.priceEgp} <= 1000000000000)`),
+    check("marketplace_listings_governorate_known", sql`${t.governorate} IN ${GOVERNORATE_SQL}`),
+    check("marketplace_listings_nationwide_scope", sql`${t.governorate} <> 'all' OR ${t.marketplaceSlug} IN ('gaming','services','digital')`),
+    check("marketplace_listings_contact_known", sql`${t.contactMethod} IN ('platform-inbox','phone','whatsapp')`),
+    check("marketplace_listings_contact_phone_shape", sql`(${t.contactMethod} = 'platform-inbox' AND ${t.contactPhone} = '') OR (${t.contactMethod} IN ('phone','whatsapp') AND ${t.contactPhone} ~ '^201[0125][0-9]{8}$')`),
+    check("marketplace_listings_rejection_reason_required", sql`${t.status} <> 'rejected' OR length(btrim(${t.moderationReason})) > 0`),
+    check("marketplace_listings_published_is_current", sql`${t.status} <> 'published' OR (${t.approvedRevision} > 0 AND ${t.approvedRevision} = ${t.revision})`),
+    check("marketplace_listings_revisions_positive", sql`${t.revision} >= 1 AND ${t.approvedRevision} >= 0 AND ${t.approvedRevision} <= ${t.revision}`),
+    check("marketplace_listings_archived_shape", sql`(${t.status} = 'archived') = (${t.archivedAt} IS NOT NULL)`),
+  ],
+);
+
+/** Seller-uploaded photos, re-encoded to WebP and stripped of EXIF/GPS by sharp. */
+export const marketplaceListingImages = pgTable(
+  "marketplace_listing_images",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => marketplaceListings.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    imageWebp: bytea("image_webp").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("marketplace_listing_images_position_idx").on(t.listingId, t.position),
+    index("marketplace_listing_images_listing_idx").on(t.listingId),
+    check("marketplace_listing_images_position_range", sql`${t.position} >= 0 AND ${t.position} <= 5`),
+    check("marketplace_listing_images_dimensions_valid", sql`${t.width} >= 32 AND ${t.height} >= 32 AND ${t.width} <= 1600 AND ${t.height} <= 1600`),
+    check("marketplace_listing_images_size_bounded", sql`${t.byteSize} > 0 AND ${t.byteSize} <= 307200`),
+  ],
+);
+
+/** Append-only lifecycle & moderation trail for every listing. */
+export const marketplaceListingEvents = pgTable(
+  "marketplace_listing_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => marketplaceListings.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorRole: varchar("actor_role", { length: 16 }).notNull(),
+    action: varchar("action", { length: 24 }).notNull(),
+    fromStatus: varchar("from_status", { length: 16 }),
+    toStatus: varchar("to_status", { length: 16 }),
+    reason: varchar("reason", { length: 512 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("marketplace_listing_events_listing_idx").on(t.listingId, t.createdAt),
+    check("marketplace_listing_events_role_known", sql`${t.actorRole} IN ('seller','owner','system')`),
+    check("marketplace_listing_events_action_known", sql`${t.action} IN ('created','updated','photo_changed','submitted','approved','rejected','paused','resumed','archived')`),
+  ],
+);
+
+/** Buyer → advertiser inquiry. Readable ONLY by the owning seller and owner CLI. */
+export const marketplaceInquiries = pgTable(
+  "marketplace_inquiries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => marketplaceListings.id, { onDelete: "cascade" }),
+    buyerUserId: uuid("buyer_user_id").references(() => users.id, { onDelete: "set null" }),
+    senderName: varchar("sender_name", { length: 120 }).notNull(),
+    contactValue: varchar("contact_value", { length: 160 }).notNull(),
+    preferredContact: varchar("preferred_contact", { length: 16 }).notNull().default("phone"),
+    message: text("message").notNull(),
+    status: varchar("status", { length: 16 }).$type<"new" | "read" | "closed">().notNull().default("new"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("marketplace_inquiries_listing_idx").on(t.listingId, t.createdAt),
+    index("marketplace_inquiries_status_idx").on(t.status, t.createdAt),
+    check("marketplace_inquiries_status_known", sql`${t.status} IN ('new','read','closed')`),
+    check("marketplace_inquiries_preferred_known", sql`${t.preferredContact} IN ('phone','whatsapp','email')`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
 /* Inferred types                                                      */
 /* ------------------------------------------------------------------ */
 export type Category = typeof categories.$inferSelect;
@@ -948,3 +1141,8 @@ export type SecurityThreatEvent = typeof securityThreatEvents.$inferSelect;
 export type SecurityBan = typeof securityBans.$inferSelect;
 export type OrderDispute = typeof orderDisputes.$inferSelect;
 export type FulfillmentVaultRecord = typeof fulfillmentVault.$inferSelect;
+export type SellerMarketplace = typeof sellerMarketplaces.$inferSelect;
+export type MarketplaceListing = typeof marketplaceListings.$inferSelect;
+export type MarketplaceListingImage = typeof marketplaceListingImages.$inferSelect;
+export type MarketplaceListingEvent = typeof marketplaceListingEvents.$inferSelect;
+export type MarketplaceInquiry = typeof marketplaceInquiries.$inferSelect;

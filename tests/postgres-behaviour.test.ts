@@ -59,11 +59,13 @@ async function resetDatabase(): Promise<void> {
   // triggers for the reset itself, and put them straight back — every test in
   // this file still runs against a guarded ledger.
   await pool.query("ALTER TABLE wallet_ledger DISABLE TRIGGER USER");
+  await pool.query("ALTER TABLE marketplace_listing_events DISABLE TRIGGER USER");
   try {
     await pool.query(
-      "TRUNCATE TABLE fulfillment_vault, order_disputes, order_items, promo_redemptions, wallet_ledger, orders, promo_codes, wallet_accounts, security_threat_events, security_bans, seller_application_events, marketplace_audit_events, seller_profiles, cart_items, carts, products, categories RESTART IDENTITY CASCADE",
+      "TRUNCATE TABLE marketplace_inquiries, marketplace_listing_events, marketplace_listing_images, marketplace_listings, seller_marketplaces, fulfillment_vault, order_disputes, order_items, promo_redemptions, wallet_ledger, orders, promo_codes, wallet_accounts, security_threat_events, security_bans, seller_application_events, marketplace_audit_events, seller_profiles, cart_items, carts, products, categories RESTART IDENTITY CASCADE",
     );
   } finally {
+    await pool.query("ALTER TABLE marketplace_listing_events ENABLE TRIGGER USER");
     await pool.query("ALTER TABLE wallet_ledger ENABLE TRIGGER USER");
   }
 }

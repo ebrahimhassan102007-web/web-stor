@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
       storeDescription: parsed.data.storeDescription ?? "",
       phone: parsed.data.storePhone ?? "",
       country: parsed.data.storeCountry ?? "",
+      ...(parsed.data.advertiserRole ? { advertiserRole: parsed.data.advertiserRole } : {}),
+      ...(parsed.data.marketplaces ? { marketplaces: parsed.data.marketplaces } : {}),
       termsAccepted: parsed.data.termsAccepted === true,
     };
     const applied = sellerApplySchema.safeParse(candidate);

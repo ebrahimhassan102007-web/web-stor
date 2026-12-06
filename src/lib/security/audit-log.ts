@@ -35,7 +35,16 @@ export type SecurityEvent =
   | "seller_product_created"
   | "seller_product_published"
   | "seller_product_unpublished"
-  | "seller_stock_imported";
+  | "seller_stock_imported"
+  | "seller_marketplaces_updated"
+  | "marketplace_listing_created"
+  | "marketplace_listing_updated"
+  | "marketplace_listing_submitted"
+  | "marketplace_listing_paused"
+  | "marketplace_listing_resumed"
+  | "marketplace_listing_archived"
+  | "marketplace_listing_image_added"
+  | "marketplace_listing_image_deleted";
 
 export async function recordSecurityEvent(
   event: SecurityEvent,

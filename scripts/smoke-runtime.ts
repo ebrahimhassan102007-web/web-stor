@@ -220,14 +220,25 @@ async function main(): Promise<number> {
     // Motion: the hero ships staged (not as one fading block) and the served
     // stylesheet really contains the motion layer and its reduced-motion exit.
     const stagedHero = (home.match(/class="hero-step/g) ?? []).length;
-    const cssHref = home.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1];
-    const cssFile = cssHref ? await request(cssHref) : null;
-    const cssText = cssFile?.text ?? "";
+    const cssHrefs = [...home.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(
+      (match) => match[1],
+    );
+    const cssFiles = await Promise.all(cssHrefs.map((href) => request(href)));
+    const cssText = cssFiles.map((file) => file.text).join("\n");
     const motionCss =
       cssText.includes("evora-hero-in") && /prefers-reduced-motion:\s*reduce/.test(cssText);
     results["motion"] = `${stagedHero} staged steps / css:${motionCss ? "ok" : "missing"}`;
     if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
     if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
+
+    const hubsPage = await request("/marketplaces");
+    const hubDetailPage = await request("/marketplaces/homes");
+    const hubsOk =
+      hubsPage.status === 200 &&
+      hubDetailPage.status === 200 &&
+      hubsPage.text.includes("/marketplaces/homes");
+    results["marketplaces"] = hubsOk ? "ok" : `hub:${hubsPage.status}/detail:${hubDetailPage.status}`;
+    if (!hubsOk) failures.push("marketplaces hubs pages did not render cleanly");
 
     // Branding: the storefront ships as E-Vora and nothing else — no foreign
     // platform name, and no trace of the name the project used to carry. The

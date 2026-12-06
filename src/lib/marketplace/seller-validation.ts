@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { normalizeSecurityInput } from "../security/digits";
+import { ADVERTISER_ROLES, MARKETPLACE_SLUGS } from "../marketplaces";
 import { MAX_PRODUCT_PRICE_CENTS } from "./commission";
 import { MAX_VAULT_IMPORT_BATCH } from "./vault-stock";
 
@@ -92,10 +93,17 @@ export const sellerApplySchema = z.object({
   storeDescription: cleanText(0, 600).optional().default(""),
   phone: storePhoneSchema,
   country: countrySchema,
+  advertiserRole: z.enum(ADVERTISER_ROLES).optional().default("seller"),
+  marketplaces: z
+    .array(z.enum(MARKETPLACE_SLUGS))
+    .min(1)
+    .max(MARKETPLACE_SLUGS.length)
+    .optional()
+    .transform((items) => (items ? [...new Set(items)] : undefined)),
   termsAccepted: z.literal(true),
 });
 
-export type SellerApplyInput = z.infer<typeof sellerApplySchema>;
+export type SellerApplyInput = z.input<typeof sellerApplySchema>;
 
 export const SELLER_FULFILLMENT_TARGET_TYPES = ["none", "player-id", "region", "activation-email"] as const;
 

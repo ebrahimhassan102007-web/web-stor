@@ -45,6 +45,8 @@ export const emailRegisterSchema = z.object({
   storeDescription: z.string().max(700).optional(),
   storePhone: z.string().max(40).optional(),
   storeCountry: z.string().max(4).optional(),
+  advertiserRole: z.string().max(24).optional(),
+  marketplaces: z.array(z.string().max(32)).max(12).optional(),
   termsAccepted: z.boolean().optional(),
 });
 
