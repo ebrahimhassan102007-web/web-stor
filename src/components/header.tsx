@@ -211,6 +211,7 @@ export function Header({
   const rail = [
     { href: "/products", label: t.mp.nav.all, match: (p: string) => p === "/products" },
     { href: "/offers", label: t.mp.nav.deals, match: (p: string) => p.startsWith("/offers"), hot: true },
+    { href: "/marketplaces", label: locale === "ar" ? "متاجرنا المتخصصة" : "Explore marketplaces", match: (p: string) => p.startsWith("/marketplaces") },
     ...navCategories.slice(0, 6).map((category) => ({
       href: `/products?category=${category.slug}`,
       label: (locale === "ar" && category.nameAr ? category.nameAr : category.name) ?? category.slug,
