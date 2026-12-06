@@ -18,6 +18,8 @@ import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "../src/lib/security/auth-core";
 import { getDbClient } from "./smoke-db";
+import { auditDepartmentLinks } from "./smoke-departments";
+import { auditPageLinksAndImages, auditResponsiveCss } from "./smoke-links-images";
 
 const require = createRequire(import.meta.url);
 
@@ -143,11 +145,20 @@ async function main(): Promise<number> {
       throw new Error("no server");
     }
 
+    // Read the live departments first so the filtered-catalogue sweep exercises
+    // a department this database actually carries (never a hardcoded slug).
+    const liveDepartmentSlugs = await db.listDepartmentSlugs();
+    const primaryDepartment = liveDepartmentSlugs[0];
+    const categorySweepPath = primaryDepartment
+      ? `/products?category=${encodeURIComponent(primaryDepartment)}&sort=popular`
+      : "/products?sort=popular";
+
     const bodies: string[] = [];
+    const auditedPages: { label: string; html: string }[] = [];
     for (const path of [
       "/",
       "/products",
-      "/products?category=security&sort=popular",
+      categorySweepPath,
       "/offers",
       "/login",
       "/register",
@@ -159,16 +170,9 @@ async function main(): Promise<number> {
       const key = path.split("?")[0] ?? path;
       results[key] = result.status;
       bodies.push(result.text);
+      if (result.status === 200) auditedPages.push({ label: key, html: result.text });
       if (result.status >= 400) failures.push(`${key} -> ${result.status} (${describe(result)})`);
     }
-
-    // A link to a department that does not exist renders an empty catalogue,
-    // which is worse than a 404 — the rail, drawer and footer must only point
-    // at departments the database actually has.
-    const deadSlugs = ["subscriptions", "game-topups", "gift-cards", "software-keys"];
-    const dead = deadSlugs.filter((slug) => bodies.some((html) => html.includes(`category=${slug}`)));
-    results["dead department links"] = dead.length === 0 ? "none" : dead.join(",");
-    if (dead.length > 0) failures.push(`dead department links: ${dead.join(",")}`);
 
     // The catalogue offers its own search box (same `q` filter as the header)
     // and must not label a review-count sort as sales volume.
@@ -198,13 +202,6 @@ async function main(): Promise<number> {
     }
     // Cart stays reachable at every width.
     if (!home.includes('data-testid="header-cart"')) failures.push("header lost the cart link");
-
-    // …and the rail must therefore carry the live departments.
-    const railLinks = new Set(
-      (bodies[0]?.match(/href="\/products\?category=[a-z-]+"/g) ?? []).map((href) => href),
-    );
-    results["department links"] = railLinks.size;
-    if (railLinks.size < 6) failures.push(`home rendered only ${railLinks.size} department links`);
 
     // Both themes are server-rendered from a cookie: assert each one actually
     // comes back with its own `data-theme`, and that the header renders the
@@ -330,6 +327,53 @@ async function main(): Promise<number> {
       results[`${route} ar/en`] = `${arabicOk ? "ar" : "ar:FAIL"}/${englishOk ? "en" : "en:FAIL"}`;
       if (!arabicOk) failures.push(`${route} did not render Arabic (RTL)`);
       if (!englishOk) failures.push(`${route} did not render English (LTR)`);
+      bodies.push(arabic.text, english.text);
+      if (arabicOk) auditedPages.push({ label: `${route} (ar)`, html: arabic.text });
+      if (englishOk) auditedPages.push({ label: `${route} (en)`, html: english.text });
+    }
+    bodies.push(noChoice.text, storedEn.text, storedAr.text);
+    if (storedEnglish) auditedPages.push({ label: "/ (en)", html: storedEn.text });
+
+    // A link to a department that does not exist renders an empty catalogue,
+    // which is worse than a 404 — the rail, drawer and footer (in both locales)
+    // must only point at live departments, and every live department must be
+    // reachable from the homepage and answer 200 over HTTP. The live set comes
+    // from the same `categories` source the storefront reads, never a static
+    // slug denylist or a hardcoded minimum department count.
+    const departmentAudit = auditDepartmentLinks({
+      homeHtml: home,
+      sweptHtmls: bodies,
+      liveSlugs: liveDepartmentSlugs,
+    });
+    const brokenDepartmentLinks = [
+      ...departmentAudit.deadLinks,
+      ...departmentAudit.invalidLinks,
+    ];
+    results["dead department links"] =
+      brokenDepartmentLinks.length === 0 ? "none" : brokenDepartmentLinks.join(",");
+    results["department links"] =
+      departmentAudit.liveSlugs.length > 0
+        ? `${departmentAudit.homeLinks.length}/${departmentAudit.liveSlugs.length} live`
+        : "unavailable";
+    if (departmentAudit.liveSlugs.length === 0) {
+      failures.push("live department list unavailable");
+    }
+    if (departmentAudit.deadLinks.length > 0) {
+      failures.push(`dead department links: ${departmentAudit.deadLinks.join(",")}`);
+    }
+    if (departmentAudit.invalidLinks.length > 0) {
+      failures.push(`invalid department links: ${departmentAudit.invalidLinks.join(",")}`);
+    }
+    if (departmentAudit.unlinkedLive.length > 0) {
+      failures.push(
+        `live departments missing from home: ${departmentAudit.unlinkedLive.join(",")}`,
+      );
+    }
+    for (const slug of departmentAudit.liveSlugs) {
+      const departmentPage = await request(`/products?category=${encodeURIComponent(slug)}`);
+      if (departmentPage.status !== 200) {
+        failures.push(`/products?category=${slug} -> ${departmentPage.status}`);
+      }
     }
 
     const health = await request("/api/health");
@@ -370,6 +414,61 @@ async function main(): Promise<number> {
       pageProductId = detail.text.match(
         /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
       )?.[0] ?? null;
+      if (detail.status === 200) {
+        auditedPages.push({ label: "/products/[slug]", html: detail.text });
+      }
+    }
+
+    // Every rendered link and image on desktop and phone share the same DOM:
+    // audit all collected AR/EN pages, then verify every internal destination
+    // and local artwork URL over real HTTP against the running production build.
+    const internalPaths = new Set<string>();
+    const localImages = new Set<string>();
+    let auditedAnchors = 0;
+    let auditedImages = 0;
+    const mediaIssues: string[] = [];
+    for (const entry of auditedPages) {
+      const audit = auditPageLinksAndImages({
+        page: entry.label,
+        html: entry.html,
+        appOrigin: ORIGIN,
+      });
+      auditedAnchors += audit.anchorCount;
+      auditedImages += audit.imageCount;
+      for (const path of audit.internalPaths) internalPaths.add(path);
+      for (const image of audit.localImages) localImages.add(image);
+      mediaIssues.push(...audit.issues);
+    }
+
+    let brokenLinks = 0;
+    for (const path of internalPaths) {
+      const linked = await request(path);
+      if (linked.status === 404 || linked.status === 410 || linked.status >= 500) {
+        brokenLinks += 1;
+        mediaIssues.push(`${path.slice(0, 100)} -> ${linked.status}`);
+      }
+    }
+
+    let brokenImages = 0;
+    for (const image of localImages) {
+      const asset = await fetch(`${BASE}${image}`, { redirect: "manual" });
+      const contentType = asset.headers.get("content-type") ?? "";
+      await asset.arrayBuffer();
+      if (asset.status !== 200 || (!contentType.startsWith("image/") && !image.startsWith("/_next/image"))) {
+        brokenImages += 1;
+        mediaIssues.push(`image ${image.slice(0, 80)} -> ${asset.status}`);
+      }
+    }
+
+    const responsive = auditResponsiveCss(cssText);
+    mediaIssues.push(...responsive.issues);
+    results["links audited"] = `${auditedAnchors} anchor(s) / ${internalPaths.size} unique route(s)`;
+    results["images audited"] = `${auditedImages} tag(s) / ${localImages.size} local asset(s)`;
+    results["broken links / images"] =
+      brokenLinks + brokenImages === 0 ? "none" : `${brokenLinks}/${brokenImages}`;
+    results["responsive css"] = responsive.ok ? "mobile+desktop ok" : "FAIL";
+    if (mediaIssues.length > 0) {
+      failures.push(`link/image/responsive audit: ${mediaIssues.slice(0, 8).join("; ")}`);
     }
 
     // A verified account, created the way the app hashes passwords, so the
@@ -396,20 +495,38 @@ async function main(): Promise<number> {
     if (authenticated !== true) failures.push("session not authenticated after sign-in");
 
     let productId: string | null = pageProductId;
+    let productInputType: string | null = productId
+      ? await db.productInputTypeById(productId)
+      : null;
     let source = "product page";
     if (!productId) {
       const lookup = await db.firstProductId();
       productId = lookup.id;
+      productInputType = lookup.inputType ?? null;
       source = lookup.id ? "database" : `database (${lookup.error ?? "unknown"})`;
     }
     results["product id source"] = productId ? source : `none: ${source}`;
     if (!productId) {
       failures.push(`no product id available for the cart test (${source})`);
     } else {
+      // Some departments (top-ups, regional cards, activation keys) require a
+      // delivery target; supply a synthetic smoke-only value matching the
+      // server-owned input type so seeded catalogues exercise the cart too.
+      const syntheticTarget =
+        productInputType === "player-id"
+          ? "123456789"
+          : productInputType === "region"
+            ? "global"
+            : productInputType === "activation-email"
+              ? smokeEmail
+              : undefined;
       const add = await request("/api/cart/items", {
         method: "POST",
         csrf: token,
-        body: { productId, quantity: 1 },
+        body:
+          syntheticTarget === undefined
+            ? { productId, quantity: 1 }
+            : { productId, quantity: 1, inputValue: syntheticTarget },
       });
       results["POST /api/cart/items"] = add.status;
       if (add.status >= 400) failures.push(`cart add -> ${add.status} (${describe(add)})`);

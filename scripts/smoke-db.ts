@@ -3,12 +3,26 @@
  *
  * Kept separate so the smoke script has one place that talks to Postgres, and so
  * the "no secrets in output" rule is easy to audit: nothing here returns a
- * connection string, a password or a row payload — only booleans and ids.
+ * connection string, a password or a row payload — only booleans, product ids
+ * and validated public department slugs (the same identifiers in storefront URLs).
  */
+import { SEED_CATEGORIES } from "../src/lib/db/seed-data";
+import { isDepartmentSlug } from "./smoke-departments";
+
+const FALLBACK_DEPARTMENT_SLUGS = SEED_CATEGORIES.map((category) => category.slug);
+
 export type SmokeDb = {
   /** Create (or refresh) a verified account with a known password hash. */
   seedVerifiedUser: (email: string, passwordHash: string) => Promise<boolean>;
-  firstProductId: () => Promise<{ id: string | null; error?: string }>;
+  firstProductId: () => Promise<{ id: string | null; inputType?: string | null; error?: string }>;
+  /** Server-owned fulfillment input type for a known product id (null if unreadable). */
+  productInputTypeById: (id: string) => Promise<string | null>;
+  /**
+   * Public department slugs in the exact source order `getCategories()` uses
+   * (`categories.id`), with the same `SEED_CATEGORIES` fallback when the table
+   * is empty. Returns [] when unreadable so the caller fails closed.
+   */
+  listDepartmentSlugs: () => Promise<string[]>;
   /** Remove everything the smoke run created. Never throws. */
   cleanup: (email: string) => Promise<void>;
   close: () => Promise<void>;
@@ -61,14 +75,54 @@ export async function getDbClient(): Promise<SmokeDb | null> {
     async firstProductId() {
       try {
         const { rows } = await client.query(
-          "select id::text as id from products where is_active order by created_at desc limit 1",
+          `select p.id::text as id, p.input_type as "inputType"
+           from products p
+           where p.is_active
+             and (
+               p.seller_id is null
+               or exists (
+                 select 1 from seller_profiles sp
+                 where sp.id = p.seller_id and sp.status = 'approved'
+               )
+             )
+           order by p.created_at desc
+           limit 1`,
         );
         const id = rows[0]?.id;
-        if (typeof id === "string" && id.length > 0) return { id };
+        const inputType = rows[0]?.inputType;
+        if (typeof id === "string" && id.length > 0) {
+          return { id, inputType: typeof inputType === "string" ? inputType : null };
+        }
         return { id: null, error: "no rows" };
       } catch (error) {
         // The name only — never the message, which can echo the statement.
         return { id: null, error: error instanceof Error ? error.name : "Error" };
+      }
+    },
+
+    async productInputTypeById(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+      try {
+        const { rows } = await client.query(
+          "select input_type from products where id = $1 limit 1",
+          [id],
+        );
+        const inputType = rows[0]?.input_type;
+        return typeof inputType === "string" ? inputType : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async listDepartmentSlugs() {
+      try {
+        const { rows } = await client.query("select slug from categories order by id");
+        if (rows.length === 0) return [...FALLBACK_DEPARTMENT_SLUGS];
+        return rows
+          .map((row) => row.slug)
+          .filter((slug): slug is string => typeof slug === "string" && isDepartmentSlug(slug));
+      } catch {
+        return [];
       }
     },
 

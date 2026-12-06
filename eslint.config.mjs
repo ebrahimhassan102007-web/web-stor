@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Isolated apps/* keep their own toolchain and build output:
+    "**/node_modules/**",
+    "**/out/**",
+    "**/build/**",
+    "apps/*/.next/**",
+    "**/next-env.d.ts",
+    "**/*.tsbuildinfo",
   ]),
 ]);
 

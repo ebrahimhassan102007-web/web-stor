@@ -366,7 +366,7 @@ export default async function ProductDetailPage({
         </div>
 
         {/* Honest Customer Review Summary (Zero Fake Reviews) */}
-        <div id="customer-reviews" className="mp-card p-4 sm:p-6 lg:col-span-5">
+        <div id="customer-reviews" className="mp-card scroll-mt-28 p-4 sm:p-6 lg:col-span-5">
           <h2 className="mb-3 text-base font-extrabold sm:text-lg">
             {t.mp.pdp.reviewsSectionTitle}
           </h2>
