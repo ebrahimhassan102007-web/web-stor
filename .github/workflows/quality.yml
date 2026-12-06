@@ -170,6 +170,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Single-employee runtime tests
+        run: npm test
+
       # Runs postbuild ops-smoke over real HTTP: anchors, static assets and CSP/security headers.
       - name: Production build and runtime smoke
         run: SMOKE_DEPLOYMENT=1 npm run build

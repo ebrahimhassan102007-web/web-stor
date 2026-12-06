@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "smoke": "node --import tsx scripts/smoke-sections.ts",
     "postbuild": "npm run smoke"
   },

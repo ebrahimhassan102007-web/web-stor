@@ -615,3 +615,140 @@ footer {
     transition: none !important;
   }
 }
+
+.workbench-shell {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 24px;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.workbench-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chip-row,
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ops-btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ops-btn.primary {
+  background: var(--purple);
+  color: #fff;
+  border-color: var(--purple);
+}
+
+.ops-btn.danger {
+  border-color: #c54b4b;
+  color: #a62b2b;
+  background: #fff4f4;
+}
+
+.ops-btn.small {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.ops-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.provider-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.provider-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.provider-list li small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ops-form {
+  display: grid;
+  gap: 10px;
+}
+
+.ops-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ops-form input[type="text"],
+.ops-form textarea,
+.ops-form select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.ops-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.checkbox-inline {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  font-weight: 500 !important;
+}
+
+.ops-list-block h3 {
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+
+@media (max-width: 860px) {
+  .workbench-grid,
+  .ops-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

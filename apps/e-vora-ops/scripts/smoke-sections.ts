@@ -140,6 +140,32 @@ async function main(): Promise<number> {
       }
     }
     results["static assets"] = `${checkedAssets} checked`;
+
+    const providersHealth = await fetch(`${BASE}/api/health/providers`);
+    results["/api/health/providers"] = providersHealth.status;
+    if (providersHealth.status !== 200) {
+      failures.push(`/api/health/providers -> ${providersHealth.status}`);
+    } else {
+      const data = (await providersHealth.json()) as {
+        paidFallbackEnabled?: boolean;
+        blockedProviders?: string[];
+      };
+      if (data.paidFallbackEnabled !== false || !data.blockedProviders?.includes("claude")) {
+        failures.push("/api/health/providers failed free-only policy check");
+      }
+    }
+
+    const opsState = await fetch(`${BASE}/api/ops/state`);
+    results["/api/ops/state"] = opsState.status;
+    if (opsState.status !== 200) {
+      failures.push(`/api/ops/state -> ${opsState.status}`);
+    }
+
+    const employeePage = await fetch(`${BASE}/employee`);
+    results["/employee"] = employeePage.status;
+    if (employeePage.status !== 200) {
+      failures.push(`/employee -> ${employeePage.status}`);
+    }
   } catch {
     /* failures already recorded */
   } finally {

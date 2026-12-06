@@ -4,44 +4,59 @@ import {
   OPS_SECTIONS,
   departmentAnchor,
 } from "../lib/console";
+import { getProviderRegistryStatus } from "../lib/runtime/providers";
+import { createInitialState } from "../lib/runtime/store";
 
 const DECISION_LEVELS = [
   {
     level: "A — قراءة فقط",
     scope: "بحث، مراجعات، ملخصات وخطط اختبار ضمن نطاق بيانات معتمد",
-    authority: "مسموح كمسودة داخلية فقط عند التفعيل",
+    authority: "مفعّل للموظف الواحد (أمين) فقط",
   },
   {
     level: "B — مسودة داخلية قابلة للتراجع",
-    scope: "مسودات محتوى، فروع معزولة، إجراءات مقترحة",
-    authority: "تتطلب توثيق الأدلة والمراجعة",
+    scope: "مسودات تقارير، فروع معزولة، تلخيصات ذاكرة منقّاة",
+    authority: "مفعّل للموظف الواحد مع سجل تدقيق",
   },
   {
     level: "C — تغيير مؤثر",
     scope: "واجهة العملاء، الاعتماديات، المخططات، التكاملات والنشر العام",
-    authority: "موافقة بشرية صريحة قبل التنفيذ",
+    authority: "يتطلب اعتماد المالك في صندوق الموافقات",
   },
   {
     level: "D — للمالك فقط / ممنوع آليًا",
-    scope: "الإنتاج، النطاقات، الأسرار، المدفوعات والمحافظ، الحذف في قواعد البيانات، التمثيل القانوني والإنفاق المدفوع",
-    authority: "لا تنفيذ ذاتيًا إطلاقًا",
+    scope: "الإنتاج، النطاقات، الأسرار، المدفوعات والمحافظ، قواعد بيانات المتجر، Claude وأي خدمة مدفوعة",
+    authority: "محظور ذاتيًا إطلاقًا",
   },
 ] as const;
 
 const FOUNDATION_ACTIVITY = [
   {
-    title: "إعداد الهيكل التنظيمي التأسيسي (12 قسمًا)",
-    detail: "مرجع ثابت من ميثاق تشغيل الشركة — لا يمثل موظفين يعملون فعليًا",
-    state: "توثيق",
+    title: "تفعيل نظام الموظف الواحد (أمين — مهندس الجودة والمراقبة)",
+    detail: "نظام حقيقي معزول عن المتجر مع ذاكرة دائمة وصندوق موافقات وحارس حقن أوامر",
+    state: "نشط",
   },
   {
-    title: "تفعيل الوضع الآمن الافتراضي",
-    detail: "لا توجد نماذج متصلة أو استدعاءات API أو إجراءات خارجية",
+    title: "تطبيق سياسة Arena والنماذج المجانية فقط",
+    detail: "التوقف التلقائي عند نفاد الحصة المجانية، وحظر Claude والخدمات المدفوعة",
     state: "آمن",
   },
 ] as const;
 
 export default function Home() {
+  const initialState = createInitialState();
+  const initialProviders = getProviderRegistryStatus().providers.map(
+    ({ id, label, role, configured, eligible, tier, connection }) => ({
+      id,
+      label,
+      role,
+      configured,
+      eligible,
+      tier,
+      connection,
+    }),
+  );
+
   return (
     <main className="shell" id="overview">
       <aside className="sidebar">
@@ -68,16 +83,16 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <span className="pulse" aria-hidden="true" /> وضع آمن — لا توجد اتصالات AI نشطة
+          <span className="pulse" aria-hidden="true" /> موظف واحد نشط — Arena والمجاني فقط
         </div>
       </aside>
 
       <section className="content">
         <header className="topbar">
           <div>
-            <span className="eyebrow">E‑VORA GROUP / COMMAND CENTER</span>
-            <h1>مركز قيادة الشركة</h1>
-            <p>إدارة الأقسام والمهام والقرارات من مكان واحد</p>
+            <span className="eyebrow">E‑VORA GROUP / AI OPERATIONS</span>
+            <h1>مركز قيادة شركة الذكاء الاصطناعي</h1>
+            <p>تشغيل الموظف الواحد والذاكرة المعزولة والموافقات — مفصول تمامًا عن متجر web-stor</p>
           </div>
           <div className="owner">
             <span className="owner-dot" aria-hidden="true">م</span>
@@ -89,40 +104,99 @@ export default function Home() {
         </header>
 
         <div className="notice" role="status">
-          <b>نسخة تأسيسية تجريبية</b>
+          <b>نظام الموظف الواحد قيد التشغيل الآمن</b>
           <span>
-            البيانات المعروضة تعريفية وليست موظفين AI يعملون فعليًا. لا توجد نماذج متصلة أو إجراءات خارجية مفعّلة.
+            يعمل حاليًا موظف واحد فقط (أمين — مهندس الجودة والمراقبة) عبر Arena والنماذج المجانية.
+            Claude والخدمات المدفوعة وبيانات المتجر والإنتاج محظورة ومفصولة تمامًا.
           </span>
         </div>
 
         <div className="stats" aria-label="مؤشرات التأسيس">
           <a className="stat" href="#departments">
-            <small>الأقسام المعرفة</small>
-            <strong>12</strong>
-            <span>هيكل الشركة المقترح</span>
+            <small>الموظفون الفعليون</small>
+            <strong>01</strong>
+            <span>من أصل 12 قسمًا مخططًا</span>
           </a>
           <a className="stat" href="#policies">
-            <small>ملفات الأدوار</small>
-            <strong>—</strong>
-            <span>سيتم تفعيلها تدريجيًا</span>
+            <small>المزودون المعتمدون</small>
+            <strong>03</strong>
+            <span>Arena والمجاني فقط</span>
           </a>
           <a className="stat" href="#tasks">
-            <small>مهام قيد التنفيذ</small>
-            <strong>01</strong>
-            <span>تأسيس لوحة القيادة</span>
+            <small>سقف القرار الآلي</small>
+            <strong>A/B</strong>
+            <span>قراءة ومسودة داخلية</span>
           </a>
           <a className="stat" href="#approvals">
-            <small>موافقات معلقة</small>
+            <small>تأثير على المتجر</small>
             <strong>00</strong>
-            <span>لا توجد إجراءات خارجية</span>
+            <span>عزل كامل عن web-stor</span>
           </a>
         </div>
+
+        <section className="workbench-shell" aria-label="ملخص الموظف الواحد النشط">
+          <div className="workbench-grid">
+            <article className="panel workbench-card">
+              <div className="section-head">
+                <div>
+                  <h2>الموظف النشط الوحيد: {initialState.activeEmployee.nameAr}</h2>
+                  <p>
+                    {initialState.activeEmployee.roleTitleAr} • قسم{" "}
+                    {initialState.activeEmployee.departmentNameAr}
+                  </p>
+                </div>
+                <span className="status teal">نشط (مجاني فقط)</span>
+              </div>
+              <div className="chip-row">
+                {initialState.activeEmployee.allowedTools.map((tool) => (
+                  <span className="tag" key={tool}>
+                    أداة: {tool}
+                  </span>
+                ))}
+              </div>
+              <form action="/employee" method="get">
+                <button type="submit" className="ops-btn primary">
+                  فتح غرفة تشغيل الموظف الواحد والذاكرة والموافقات
+                </button>
+              </form>
+            </article>
+
+            <article className="panel workbench-card">
+              <div className="section-head">
+                <div>
+                  <h2>موجه النماذج والحصة المجانية</h2>
+                  <p>Arena والنماذج المجانية فقط — Claude والخدمات المدفوعة محظورة</p>
+                </div>
+                <span className="tag">
+                  {initialState.quota.dailyLimitUnits} وحدة مجانية/يوم
+                </span>
+              </div>
+              <ul className="provider-list">
+                {initialProviders.map((item) => (
+                  <li key={item.id}>
+                    <div>
+                      <b>{item.label}</b>
+                      <small>{item.role}</small>
+                    </div>
+                    <span className={`status ${item.eligible ? "teal" : "amber"}`}>
+                      {!item.eligible
+                        ? "محظور بسياسة المالك"
+                        : item.configured
+                          ? "مفتاح متاح (غير مختبر)"
+                          : "تشغيل محلي مجاني"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          </div>
+        </section>
 
         <section id="departments" aria-labelledby="departments-title" className="anchor-section">
           <div className="section-head">
             <div>
-              <h2 id="departments-title">هيكل الشركة</h2>
-              <p>كل قسم له مسؤوليات وحدود صلاحيات ومؤشرات أداء</p>
+              <h2 id="departments-title">هيكل الشركة (12 قسمًا — الموظف الأول في الجودة)</h2>
+              <p>يتم التوسع تدريجيًا بعد ثبات الموظف الأول ونجاح اختبارات الأمان والذاكرة</p>
             </div>
             <span className="tag">12 قسمًا</span>
           </div>
@@ -142,7 +216,9 @@ export default function Home() {
                   <b>{department.name}</b>
                   <small>{department.roles}</small>
                 </div>
-                <span className={`status ${department.tone}`}>{department.status}</span>
+                <span className={`status ${department.tone}`}>
+                  {department.slug === "quality-assurance" ? "نشط (موظف 1)" : department.status}
+                </span>
               </article>
             ))}
           </div>
@@ -151,8 +227,8 @@ export default function Home() {
         <section id="tasks" aria-labelledby="tasks-title" className="anchor-section">
           <div className="section-head task-head">
             <div>
-              <h2 id="tasks-title">أولويات التأسيس</h2>
-              <p>قائمة عمل أولية — لا تمثل تشغيلًا آليًا بعد</p>
+              <h2 id="tasks-title">أولويات التأسيس التشغيلية</h2>
+              <p>خارطة التوسع بعد التحقق الكامل من الموظف الأول</p>
             </div>
             <span className="tag">4 مهام</span>
           </div>
@@ -182,24 +258,24 @@ export default function Home() {
           <section id="approvals" aria-labelledby="approvals-title" className="anchor-section panel">
             <div className="section-head">
               <div>
-                <h2 id="approvals-title">صندوق الموافقات</h2>
+                <h2 id="approvals-title">سياسة صندوق الموافقات</h2>
                 <p>لا يُنفَّذ أي إجراء مؤثر أو خارجي دون موافقة المالك</p>
               </div>
-              <span className="tag">0 معلقة</span>
+              <span className="tag">بوابة إلزامية</span>
             </div>
             <p className="empty-state">
-              لا توجد طلبات موافقة حاليًا. عند تفعيل المرحلة التالية سيعرض كل طلب: الإجراء الدقيق والهدف، الأدلة،
-              المخاطر والأثر، قابلية التراجع، الاختبارات، خطة الرجوع، وتكلفة الحصة قبل أي قرار بشري.
+              كل طلب موافقة يوثّق الإجراء الدقيق والهدف والأدلة والمخاطر والأثر وقابلية التراجع والاختبارات
+              وخطة الرجوع وتأثير الحصة المجانية قبل أي قرار من المالك.
             </p>
           </section>
 
           <section id="activity" aria-labelledby="activity-title" className="anchor-section panel">
             <div className="section-head">
               <div>
-                <h2 id="activity-title">سجل النشاط</h2>
-                <p>سجل تأسيسي تعريفي ثابت — لا توجد أحداث تشغيل حية</p>
+                <h2 id="activity-title">المبادئ التشغيلية الحية</h2>
+                <p>مرجع سريع لحالة البيئة التشغيلية للموظف الواحد</p>
               </div>
-              <span className="tag">تعريفي</span>
+              <span className="tag">حي</span>
             </div>
             <ul className="activity-list">
               {FOUNDATION_ACTIVITY.map((event) => (
@@ -219,7 +295,7 @@ export default function Home() {
           <div className="section-head">
             <div>
               <h2 id="policies-title">الإعدادات والسياسات</h2>
-              <p>حدود الصلاحيات المعتمدة في ميثاق التشغيل — مجانية أولًا وبموافقة بشرية للمخاطر</p>
+              <p>حدود الصلاحيات المعتمدة في ميثاق التشغيل — Arena والمجاني أولًا وبموافقة بشرية للمخاطر</p>
             </div>
             <span className="tag">افتراضي: رفض</span>
           </div>
@@ -233,15 +309,14 @@ export default function Home() {
             ))}
           </div>
           <p className="legal-note">
-            حدود إلزامية: الدور القانوني مساعد بحث وصياغة أولية فقط وليس محاميًا؛ القرارات القانونية الحساسة تُحال
-            إلى مستشار قانوني مرخص. النشر الاجتماعي والمراسلات الخارجية والإنفاق والوصول إلى بيانات العملاء أو
-            الإنتاج تبقى بموافقة بشرية صريحة.
+            حدود إلزامية: هذا النظام مفصول بالكامل عن متجر E-VORA الإلكتروني. Claude وأي خدمات مدفوعة محظورة،
+            ويتوقف التشغيل تلقائيًا عند نفاد الحصة المجانية دون أي تحويل صامت لخدمة مدفوعة.
           </p>
         </section>
 
         <footer>
           <span>© E‑VORA AI Operations</span>
-          <span>الاستقلالية: آمنة • الميزانية: مجانية أولًا • الإنتاج: محمي</span>
+          <span>الموظفون: 1 نشط • المزودون: Arena والمجاني فقط • المتجر: معزول تمامًا</span>
         </footer>
       </section>
     </main>
