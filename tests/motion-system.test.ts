@@ -69,11 +69,11 @@ test("every motion keyframe animates transform/opacity only", () => {
   assert.ok(!/requestAnimationFrame|setInterval/.test(motionLayer));
 });
 
-test("hero: one staged entrance, badge → title → subtitle → CTA → visual", () => {
+test("hero: one staged entrance, badge → title → subtitle → CTA → desktop quick links", () => {
   const home = readSrc("src/app/page.tsx");
 
-  // Six explicit steps, in reading order, with no random direction.
-  for (const step of [0, 1, 2, 3, 4, 5]) {
+  // Five explicit steps, in reading order, with no random direction.
+  for (const step of [0, 1, 2, 3, 4]) {
     assert.ok(
       home.includes(`heroStep(${step})`),
       `hero step ${step} is missing from the homepage`,

@@ -1,10 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   getActivePublicPromos,
   getCategoriesWithCounts,
   getMarketplaceHomeSections,
 } from "@/lib/catalog";
-import { MarketCard } from "@/components/market-card";
 import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedShelf } from "@/components/shopper-lists";
 import { SectionHeader, AlertBanner } from "@/components/ui/marketplace";
@@ -12,16 +12,15 @@ import { Badge, Card } from "@/components/ui/primitives";
 import { ProductRail } from "@/components/ui/product-rail";
 import { Reveal } from "@/components/reveal";
 import { getI18n } from "@/lib/i18n/server";
-import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
-import { formatCents } from "@/lib/money";
+import { locName } from "@/lib/i18n/dictionary";
 import { MARKETS } from "@/lib/markets";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Hero entrance step. The CSS (`@keyframes evora-hero-in`) turns the index into
- * a 90ms offset, so the badge → title → subtitle → CTAs → visual sequence costs
- * one attribute per element and no JavaScript.
+ * a 90ms offset, so the badge → title → subtitle → CTAs → desktop category
+ * links sequence costs one attribute per element and no JavaScript.
  */
 const heroStep = (step: number) =>
   ({ "--step": step }) as React.CSSProperties;
@@ -36,7 +35,6 @@ export default async function HomePage() {
 
   const isRtl = locale === "ar";
   const topPromo = promos[0];
-  const spotlightCards = sections.deals.slice(0, 3);
 
   const trustCards = [
     {
@@ -85,8 +83,8 @@ export default async function HomePage() {
       {/* ================================================================ */}
       <section className="hero-shell p-4 sm:p-6 lg:p-7">
         <div className="hero-aurora" aria-hidden="true" />
-        <div className="relative z-10 grid gap-5 lg:grid-cols-12 lg:items-center">
-          <div className="min-w-0 lg:col-span-7">
+        <div className="relative z-10">
+          <div className="min-w-0">
             <span className="hero-step eyebrow-pill" style={heroStep(0)}>{t.mp.home.heroBadge}</span>
             <h1
               className="hero-step title-luxe mt-2 text-xl text-white sm:mt-2.5 sm:text-3xl lg:text-4xl"
@@ -125,8 +123,7 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            {/* Quick Category Pills — desktop only; phones get the swipeable
-                Categories rail below instead of a second copy here. */}
+            {/* Quick Category Pills — desktop only; phones keep the hero focused. */}
             <div className="hero-step mt-4 hidden flex-wrap gap-1.5 sm:flex" style={heroStep(4)}>
               {categories.map((cat) => (
                 <Link
@@ -140,46 +137,6 @@ export default async function HomePage() {
                 </Link>
               ))}
             </div>
-          </div>
-
-          {/* Right Spotlight Offer Cards inside Compact Hero */}
-          <div
-            tabIndex={0}
-            className="hero-step rail-track -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:overflow-x-visible sm:px-0 lg:col-span-5 lg:grid-cols-1"
-            style={heroStep(5)}
-          >
-            {spotlightCards.map(({ product, categoryName, categoryNameAr }) => (
-              <Link
-                key={product.id}
-                href={`/products/${product.slug}`}
-                className="group flex w-[78%] min-w-0 shrink-0 snap-start items-center justify-between gap-3 rounded-lg border border-white/15 bg-white/[0.07] p-2.5 text-white transition hover:border-amber-400/50 hover:bg-white/[0.12] sm:w-auto sm:shrink"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 bg-slate-900/70 text-xl"
-                  >
-                    {product.icon}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[0.65rem] font-semibold text-amber-300">
-                      {locale === "ar" ? categoryNameAr : categoryName}
-                    </p>
-                    <p className="truncate text-xs font-bold text-white group-hover:text-amber-200 sm:text-sm">
-                      {locName(product, locale)}
-                    </p>
-                  </div>
-                </div>
-                <div className="shrink-0 text-end">
-                  <span className="block text-sm font-black tabular-nums text-white">
-                    {formatCents(product.priceCents, locale)}
-                  </span>
-                  <span className="block text-[0.65rem] text-slate-300">
-                    {product.stock > 0 ? t.card.inStock : t.card.previewOnly}
-                  </span>
-                </div>
-              </Link>
-            ))}
           </div>
         </div>
       </section>
@@ -204,71 +161,46 @@ export default async function HomePage() {
           actionLabel={locale === "ar" ? "عرض جميع الأسواق" : "View all markets"}
           isRtl={isRtl}
         />
-        <Reveal className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-          {MARKETS.map((market) => (
-            <MarketCard key={market.slug} market={market} locale={locale} />
-          ))}
-        </Reveal>
-      </section>
-
-      {/* ================================================================ */}
-      {/* C. EXISTING DIGITAL CATALOGUE CATEGORIES                        */}
-      {/* ================================================================ */}
-      <section aria-labelledby="home-categories">
-        <SectionHeader
-          title={
-            <span id="home-categories">
-              {locale === "ar" ? "فئات الكتالوج الرقمي" : "Digital catalogue categories"}
-            </span>
-          }
-          subtitle={t.mp.home.categoriesSub}
-          actionHref="/products"
-          actionLabel={t.home.viewAll}
-          isRtl={isRtl}
-        />
-        <Reveal>
-        <ul tabIndex={0} className="rail-track -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1.5 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-x-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
-          {categories.map((cat) => (
-            <li
-              key={cat.id}
-              className="w-[58%] min-w-0 max-w-[15rem] shrink-0 snap-start sm:w-auto sm:max-w-none"
-            >
-            <Link
-              href={`/products?category=${cat.slug}`}
-              className="mp-card lift group flex h-full min-w-0 flex-col justify-between p-3 sm:p-4"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-edge bg-raised text-xl transition-transform duration-[var(--dur-card)] ease-[var(--ease-luxe)] group-hover:scale-105 group-active:scale-95 sm:h-11 sm:w-11 sm:text-2xl"
+        <Reveal className="min-w-0">
+          <nav
+            aria-label={locale === "ar" ? "تسوّق حسب السوق" : "Shop by market"}
+            className="market-mini-rail"
+            data-testid="home-market-scroll"
+            dir={isRtl ? "rtl" : "ltr"}
+          >
+            <ul className="market-mini-rail__list">
+              {MARKETS.map((market) => (
+                <li key={market.slug} className="market-mini-rail__item">
+                  <Link
+                    href={`/markets/${market.slug}`}
+                    data-market-card={market.slug}
+                    className={`market-mini-card market-art--${market.slug} group`}
                   >
-                    {cat.icon}
-                  </span>
-                  <span className="badge-neutral tabular-nums">
-                    {fill(t.home.productsCount, { count: cat.productCount })}
-                  </span>
-                </div>
-                <h3 className="mt-3 truncate text-sm font-extrabold group-hover:text-primary sm:text-base">
-                  {locName(cat, locale)}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-[0.7rem] leading-relaxed text-muted sm:text-xs">
-                  {locDesc(cat, locale)}
-                </p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary">
-                <span>{locale === "ar" ? "تسوّق الآن" : "Shop now"}</span>
-                <span aria-hidden="true">{isRtl ? "←" : "→"}</span>
-              </span>
-            </Link>
-            </li>
-          ))}
-        </ul>
+                    <span className="market-mini-card__thumb" aria-hidden="true">
+                      <Image
+                        src={market.image}
+                        alt=""
+                        fill
+                        sizes="115px"
+                        loading="eager"
+                        unoptimized
+                        className="market-mini-card__photo"
+                        data-market-image={market.slug}
+                      />
+                    </span>
+                    <span className="market-mini-card__title">
+                      {isRtl ? market.nameAr : market.name}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </Reveal>
       </section>
 
       {/* ================================================================ */}
-      {/* D. TRENDING NOW (BEST SELLERS)                                    */}
+      {/* C. TRENDING NOW (BEST SELLERS)                                    */}
       {/* ================================================================ */}
       {sections.bestSellers.length > 0 && (
         <section aria-labelledby="home-bestsellers">
@@ -295,7 +227,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* E. TODAY'S OFFERS                                                 */}
+      {/* D. TODAY'S OFFERS                                                 */}
       {/* ================================================================ */}
       {sections.deals.length > 0 && (
         <section aria-labelledby="home-deals">
@@ -329,7 +261,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* F. RECOMMENDED FOR YOU                                           */}
+      {/* E. RECOMMENDED FOR YOU                                           */}
       {/* ================================================================ */}
       {sections.recommended.length > 0 && (
         <section aria-labelledby="home-recommended">
@@ -355,7 +287,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* G. NEW ARRIVALS                                                  */}
+      {/* F. NEW ARRIVALS                                                  */}
       {/* ================================================================ */}
       {sections.newArrivals.length > 0 && (
         <section aria-labelledby="home-new-arrivals">
@@ -384,7 +316,7 @@ export default async function HomePage() {
       <RecentlyViewedShelf />
 
       {/* ================================================================ */}
-      {/* H. TRUST & MARKETPLACE SERVICE GUARANTEES                        */}
+      {/* G. TRUST & MARKETPLACE SERVICE GUARANTEES                        */}
       {/* ================================================================ */}
       <Card as="section" className="p-4 sm:p-6">
         <SectionHeader

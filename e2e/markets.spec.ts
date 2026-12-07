@@ -33,6 +33,7 @@ test("homepage presents all eight markets and every market card opens its own ho
     const card = directory.locator(`[data-market-card="${market.slug}"]`);
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute("href", `/markets/${market.slug}`);
+    await expect(card).toHaveText(market.en);
 
     const image = card.locator(`[data-market-image="${market.slug}"]`);
     await expect(image).toBeVisible();
@@ -100,12 +101,37 @@ test("Arabic market routes stay RTL and fit phone widths without horizontal over
     expect(overflow, `horizontal overflow on /markets/${market.slug} at 390px`).toBeLessThanOrEqual(1);
   }
 
+  for (const width of [375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+
+    const directory = page.getByTestId("home-market-hubs");
+    const strip = page.getByTestId("home-market-scroll");
+    const cards = directory.locator("[data-market-card]");
+    await expect(cards).toHaveCount(markets.length);
+    await expect(strip).toHaveAttribute("dir", "rtl");
+    await expect(strip).toHaveCSS("overflow-x", "auto");
+    await expect(cards.first()).toHaveText(markets[0].ar);
+
+    const cardWidths = await cards.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().width),
+    );
+    for (const cardWidth of cardWidths) {
+      expect(cardWidth, `mini-card width at ${width}px`).toBeGreaterThanOrEqual(90);
+      expect(cardWidth, `mini-card width at ${width}px`).toBeLessThanOrEqual(115);
+    }
+
+    const stripCanScroll = await strip.evaluate((node) => node.scrollWidth > node.clientWidth);
+    expect(stripCanScroll, `market strip should scroll at ${width}px`).toBe(true);
+
+    const homeOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(homeOverflow, `homepage horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByTestId("home-market-hubs").locator("[data-market-card]")).toHaveCount(8);
-  const homeOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(homeOverflow, "homepage horizontal overflow at 390px").toBeLessThanOrEqual(1);
   await page.screenshot({ path: "docs/evidence/markets-home-ar-mobile.png", fullPage: true });
 });
 

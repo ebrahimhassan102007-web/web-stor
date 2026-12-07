@@ -58,7 +58,7 @@ test("Marketplace Redesign: Header & Main Navigation surface all required market
 test("Marketplace Redesign: Homepage renders all 7 marketplace sections + Recently Viewed without fake numbers", () => {
   const home = readSrc("src/app/page.tsx");
   for (const id of [
-    "home-categories",
+    "home-market-hubs",
     "home-deals",
     "home-bestsellers",
     "home-recommended",
@@ -189,9 +189,29 @@ test("Mobile: product rails swipe on phones and become a grid from 640px", () =>
     4,
     "homepage: every product section must use the rail",
   );
-  // Categories scroll horizontally too, and the page never scrolls sideways:
-  // the negative margin only cancels the shell padding.
-  assert.match(home, /rail-track -mx-3 flex snap-x/);
+  // The redundant digital-category strip is gone; markets are a compact RTL-aware rail.
+  assert.match(home, /className="market-mini-rail"/);
+  assert.match(home, /dir=\{isRtl \? "rtl" : "ltr"\}/);
+  assert.match(home, /href=\{`\/markets\/\$\{market\.slug\}`\}/);
+  assert.ok(home.includes('className={`market-mini-card market-art--${market.slug} group`}'));
+  assert.match(home, /className="market-mini-card__thumb"[\s\S]*?className="market-mini-card__title"/);
+  assert.match(home, /data-market-image=\{market\.slug\}/);
+  assert.doesNotMatch(home, /home-categories|category-marquee|spotlightCards/);
+
+  // The banner and all four hero destinations stay, while the spotlight cards are removed.
+  assert.match(home, /<AlertBanner/);
+  assert.match(home, /t\.hero\.titleTop/);
+  for (const href of ['href="/products"', 'href="/markets"', 'href="/offers"', 'href="/seller"']) {
+    assert.ok(home.includes(href), `Homepage hero CTA ${href} missing`);
+  }
+
+  const homeStyles = readSrc("src/app/globals.css");
+  assert.match(homeStyles, /\.market-mini-rail\s*\{[\s\S]*?overflow-x:\s*auto/);
+  assert.match(homeStyles, /\.market-mini-rail\s*\{[\s\S]*?-webkit-overflow-scrolling:\s*touch/);
+  assert.match(homeStyles, /\.market-mini-rail::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
+  assert.match(homeStyles, /\.market-mini-rail__item\s*\{[\s\S]*?clamp\(5\.625rem, 25vw, 7\.1875rem\)/);
+  assert.match(homeStyles, /\.market-mini-card__thumb\s*\{[\s\S]*?aspect-ratio:\s*1/);
+  assert.match(homeStyles, /\.market-mini-card__photo\s*\{[\s\S]*?object-fit:\s*cover/);
 
   const card = readSrc("src/components/product-card.tsx");
   assert.match(card, /aspect-\[4\/3\][^"]*sm:aspect-\[16\/11\]/);

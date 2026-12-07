@@ -70,7 +70,7 @@ test("market lookup is exact and unknown routes fail closed", () => {
   assert.equal(getMarketBySlug("not-a-market"), undefined);
 });
 
-test("homepage, header, footer and sitemap expose the market directory without replacing the digital catalogue", () => {
+test("homepage, header, footer and sitemap expose the market directory while preserving catalogue routes", () => {
   const home = readSource("src/app/page.tsx");
   const header = readSource("src/components/header.tsx");
   const footer = readSource("src/components/footer.tsx");
@@ -78,7 +78,10 @@ test("homepage, header, footer and sitemap expose the market directory without r
 
   assert.match(home, /data-testid="home-market-hubs"/);
   assert.match(home, /MARKETS\.map\(/);
-  assert.match(home, /Digital catalogue categories/);
+  assert.match(home, /className="market-mini-rail"/);
+  assert.match(home, /href=\{`\/markets\/\$\{market\.slug\}`\}/);
+  assert.doesNotMatch(home, /Digital catalogue categories|home-categories|category-marquee/);
+  assert.match(home, /getCategoriesWithCounts/);
   assert.match(header, /href: "\/markets"/);
   assert.match(footer, /href="\/markets"/);
   assert.match(sitemap, /MARKETS\.map\(\(market\) => `\/markets\/\$\{market\.slug\}`\)/);
