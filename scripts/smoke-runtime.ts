@@ -581,8 +581,12 @@ async function main(): Promise<number> {
       const deliberate = checkout.status < 500 || code === "CHECKOUT_DISABLED";
       if (!deliberate) failures.push(`checkout -> ${checkout.status} (${code})`);
     }
-  } catch {
-    /* failures are already recorded */
+  } catch (error) {
+    const rawName = error instanceof Error ? error.name : "UnknownError";
+    const safeName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(rawName)
+      ? rawName
+      : "UnknownError";
+    failures.push(`smoke run aborted (${safeName})`);
   } finally {
     server.kill("SIGKILL");
     try {

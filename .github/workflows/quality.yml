@@ -124,7 +124,25 @@ jobs:
           VAULT_MASTER_KEY_ID: ci-vault-key
           VAULT_KEY_PEPPER: "4444444444444444444444444444444444444444444444444444444444444444"
           WALLET_TOPUP_WEBHOOK_SECRET: ci-only-wallet-topup-webhook-secret-that-is-at-least-32-characters
-        run: npm run test:write-smoke
+        shell: bash
+        run: |
+          set +e
+          npm run test:write-smoke > /tmp/evora-write-smoke.log 2>&1
+          result=$?
+          cat /tmp/evora-write-smoke.log
+          if [ "$result" -ne 0 ]; then
+            {
+              echo "### Isolated CI write smoke failure details"
+              echo
+              echo '```text'
+              tail -60 /tmp/evora-write-smoke.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            message=$(tail -60 /tmp/evora-write-smoke.log | head -c 3000)
+            escaped=$(printf '%s' "$message" | sed 's/%/%25/g' | tr '\r\n' '  ')
+            echo "::error title=Isolated CI write smoke failure::${escaped}"
+          fi
+          exit "$result"
 
       - name: Production dependency audit
         run: npm audit --omit=dev

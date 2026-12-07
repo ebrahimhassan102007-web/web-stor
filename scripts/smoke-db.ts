@@ -56,7 +56,15 @@ export async function getDbClient(): Promise<SmokeDb | null> {
 
   try {
     await client.connect();
-  } catch {
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error && typeof error.code === "string"
+        ? error.code
+        : "unknown";
+    const safeCode = /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown";
+    // Keep diagnostics useful in CI without printing a connection URL, host,
+    // username, password, server message or any other driver-supplied detail.
+    console.error(`write-smoke database connection failed (${safeCode})`);
     return null;
   }
 
