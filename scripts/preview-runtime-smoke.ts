@@ -21,10 +21,14 @@ const DATABASE_ENV_NAMES = [
   "POSTGRES_PRISMA_URL",
   "POSTGRES_URL_NON_POOLING",
   "PGHOST",
+  "PGHOSTADDR",
   "PGPORT",
   "PGDATABASE",
   "PGUSER",
   "PGPASSWORD",
+  "PGSSLMODE",
+  "PGSERVICE",
+  "PGSERVICEFILE",
 ] as const;
 
 function previewEnvironment(): NodeJS.ProcessEnv {
@@ -116,6 +120,11 @@ async function main(): Promise<void> {
     assert.equal(healthBody.data?.database, "unavailable");
     assert.equal(healthBody.data?.environment, "preview");
 
+    const homepage = await request("/");
+    assert.equal(homepage.status, 200, "homepage remains available without a database");
+    const homepageHtml = await homepage.text();
+    assert.match(homepageHtml, /data-testid="home-market-hubs"/);
+
     for (const pathname of ["/markets", "/markets/gaming"]) {
       const response = await request(pathname);
       assert.equal(response.status, 200, `${pathname} remains available without a database`);
@@ -137,6 +146,7 @@ async function main(): Promise<void> {
       environment: "preview",
       databaseUrlPresent: false,
       health: 503,
+      homepage: "200",
       publicMarketRoutes: "200",
       blockedWrites: blockedRequests.map(([method, pathname]) => `${method} ${pathname}:503`),
     }));

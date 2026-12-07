@@ -89,8 +89,42 @@ jobs:
           fi
           exit "$result"
 
-      - name: Production build
+      # Keep all smoke writes confined to this disposable localhost PostgreSQL
+      # service; the service is destroyed with the job.
+      - name: Seed disposable catalog for runtime/browser smoke
+        run: npm run db:seed
+
+      - name: Production build with GET-only runtime smoke
+        env:
+          CI: "true"
+          SMOKE_DEPLOYMENT: "1"
+          APP_ORIGIN: http://localhost:4311
+          TOTP_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+          TOTP_ENCRYPTION_KEY_ID: ci-totp-key
+          FULFILLMENT_ENCRYPTION_KEY: "2222222222222222222222222222222222222222222222222222222222222222"
+          FULFILLMENT_ENCRYPTION_KEY_ID: ci-fulfillment-key
+          VAULT_MASTER_KEY: "3333333333333333333333333333333333333333333333333333333333333333"
+          VAULT_MASTER_KEY_ID: ci-vault-key
+          VAULT_KEY_PEPPER: "4444444444444444444444444444444444444444444444444444444444444444"
+          WALLET_TOPUP_WEBHOOK_SECRET: ci-only-wallet-topup-webhook-secret-that-is-at-least-32-characters
         run: npm run build
+
+      - name: Isolated CI write smoke
+        env:
+          CI: "true"
+          NODE_ENV: test
+          WRITE_SMOKE_TEST: "1"
+          SMOKE_PORT: "4311"
+          APP_ORIGIN: http://localhost:4311
+          TOTP_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+          TOTP_ENCRYPTION_KEY_ID: ci-totp-key
+          FULFILLMENT_ENCRYPTION_KEY: "2222222222222222222222222222222222222222222222222222222222222222"
+          FULFILLMENT_ENCRYPTION_KEY_ID: ci-fulfillment-key
+          VAULT_MASTER_KEY: "3333333333333333333333333333333333333333333333333333333333333333"
+          VAULT_MASTER_KEY_ID: ci-vault-key
+          VAULT_KEY_PEPPER: "4444444444444444444444444444444444444444444444444444444444444444"
+          WALLET_TOPUP_WEBHOOK_SECRET: ci-only-wallet-topup-webhook-secret-that-is-at-least-32-characters
+        run: npm run test:write-smoke
 
       - name: Production dependency audit
         run: npm audit --omit=dev
@@ -133,8 +167,8 @@ jobs:
           exit "$result"
 
       # Start the already-built production server in isolated Preview mode. The
-      # app process receives no database URL or test-DB aliases, proving its
-      # fail-closed health response and database-free public market pages.
+      # app process receives no database URL or test-DB aliases, proving the
+      # fail-closed health response, public homepage/market routes, and blocked writes.
       - name: Preview runtime without database credentials
         run: env -u DATABASE_URL -u DRIZZLE_KIT_DATABASE_URL -u TEST_DATABASE_URL npm run test:preview-runtime
 

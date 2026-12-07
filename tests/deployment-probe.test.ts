@@ -14,9 +14,6 @@ function stripComments(text: string): string {
 const code = stripComments(source);
 
 test("the deployment probe runs the homepage's real data path", () => {
-  // The point of the probe is that it exercises what a visitor hits, not a
-  // synthetic `select 1`: it must call the same catalogue functions the
-  // homepage awaits, plus environment validation.
   for (const call of [
     "validateEnv()",
     "getCategoriesWithCounts()",
@@ -28,89 +25,106 @@ test("the deployment probe runs the homepage's real data path", () => {
 });
 
 test("the deployment probe fails the deployment instead of reporting success", () => {
-  // A probe that prints a problem and exits 0 is worse than no probe.
   assert.match(source, /process\.exit\(report\.ok \? 0 : 1\)/);
-  // Empty catalogue is a failure unless the operator explicitly opts out.
   assert.match(source, /--allow-empty-catalog/);
   assert.match(source, /failures\.push/);
 });
 
-test("the deployment probe never prints configuration or credentials", () => {
+test("the deployment probe never prints connection identity or credentials", () => {
   for (const forbidden of [
     "connectionString",
+    "target.hostname",
+    "target.pathname",
+    "target.username",
+    "target.password",
+    "url.password",
     "error.message",
     "err.message",
     "stack",
     "console.log(report.failures.join",
-    // The endpoint (`role@host:port/database`) is configuration and naming it is
-    // what makes a stale DATABASE_URL visible; the credential half of the URL may
-    // never be read out, so those accesses are banned outright.
-    "url.password",
-    "target.password",
   ]) {
     assert.equal(code.includes(forbidden), false, `probe must not print ${forbidden}`);
   }
-  // Errors are reduced to a coarse label before they reach the log, and the
-  // driver text that survives is scrubbed of anything URL-shaped.
+  assert.match(code, /checks\.target = process\.env\.DATABASE_URL \? "configured \(details redacted\)" : "missing"/);
   assert.match(source, /function classify\(/);
   assert.match(source, /<database-url>/);
 });
 
-test("the prebuild hook is opt-in and fails closed", () => {
+test("the prebuild hook is opt-in, fails closed, and blocks host discovery on Vercel", () => {
   const hook = readFileSync("scripts/prebuild-verify.mjs", "utf8");
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
     scripts: Record<string, string>;
   };
 
-  // npm runs prebuild before build on every path, which is why the probe lives
-  // there: a custom Vercel Build Command is ignored for API-created deployments.
   assert.equal(pkg.scripts.prebuild, "node scripts/prebuild-verify.mjs");
   assert.equal(pkg.scripts.build, "next build");
-
-  // Without the flag the hook must not touch the database or fail the build.
   assert.match(hook, /VERIFY_DEPLOYMENT !== "1"/);
   assert.match(hook, /process\.exit\(0\)/);
-  // With the flag, a probe failure must fail the build.
+  assert.match(hook, /database endpoint discovery is disabled on Vercel/);
+  assert.match(hook, /process\.env\.VERCEL \|\| process\.env\.VERCEL_ENV/);
   assert.match(hook, /process\.exit\(result\.status \?\? 1\)/);
 });
 
-test("a deployment verifies its own HTTP surface after the build", () => {
+test("Production postbuild smoke is an explicit GET-only allowlist", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
     scripts: Record<string, string>;
   };
-  // `postbuild` is the only hook that runs after `next build` has produced the
-  // server, so it is where a request-level check can actually happen.
-  assert.match(pkg.scripts.postbuild ?? "", /scripts\/smoke-runtime\.ts/);
+  assert.match(pkg.scripts.postbuild ?? "", /scripts\/production-read-smoke\.ts/);
 
-  const smoke = stripComments(readFileSync("scripts/smoke-runtime.ts", "utf8"));
-  // Opt-in: an ordinary local `npm run build` must not start a server.
+  const smoke = stripComments(readFileSync("scripts/production-read-smoke.ts", "utf8"));
   assert.match(smoke, /SMOKE_DEPLOYMENT !== "1"/);
-  // It drives the real server over HTTP, not an in-process import.
-  assert.match(smoke, /require\.resolve\("next\/dist\/bin\/next"\)/);
-  assert.match(smoke, /"start", "-p"/);
-  for (const path of ['"/products"', '"/login"', '"/cart"', '"/checkout"', '"/api/health"']) {
-    assert.ok(smoke.includes(path), `smoke run must cover ${path}`);
+  assert.match(smoke, /VERCEL_ENV === "preview"/);
+  assert.match(smoke, /method: "GET"/);
+  assert.match(smoke, /READ_ONLY_API_PATHS/);
+  assert.match(smoke, /home-market-hubs/);
+  assert.doesNotMatch(smoke, /getDbClient|seedVerifiedUser|hashPassword|cleanup\(/);
+  for (const forbidden of [
+    "method: \"POST\"",
+    "/api/auth/email/login",
+    "/api/cart/items",
+    "/api/checkout",
+  ]) {
+    assert.equal(smoke.includes(forbidden), false, `Production smoke must not contain ${forbidden}`);
   }
-  // Both route mutations are exercised, with the CSRF token the app requires.
-  assert.match(smoke, /\/api\/auth\/email\/login/);
-  assert.match(smoke, /\/api\/cart\/items/);
-  assert.match(smoke, /x-csrf-token/);
-  // A deliberate refusal is not a failure; only an unhandled error is.
-  assert.match(smoke, /CHECKOUT_DISABLED/);
-  // The run must delete the account it creates.
-  assert.match(smoke, /cleanup\(smokeEmail\)/);
+
+  const legacy = stripComments(readFileSync("scripts/postbuild-smoke.mjs", "utf8"));
+  assert.match(legacy, /process\.exitCode = 1/);
+  assert.doesNotMatch(legacy, /new Client|rejectUnauthorized|fetch\(/);
 });
 
-test("the runtime smoke run never echoes credentials or response bodies", () => {
+test("write smoke is separate and proves its CI/local-test gate before opening the DB", () => {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  assert.match(pkg.scripts["test:write-smoke"] ?? "", /scripts\/smoke-runtime\.ts/);
+
+  const smoke = stripComments(readFileSync("scripts/smoke-runtime.ts", "utf8"));
+  const gate = smoke.indexOf("resolveWriteSmokeDatabaseTarget()");
+  const database = smoke.indexOf("getDbClient()");
+  const server = smoke.indexOf("require.resolve(\"next/dist/bin/next\")");
+  assert.ok(gate >= 0 && gate < database && gate < server, "safety gate must run before DB/socket use");
+  assert.match(smoke, /runtime-smoke refused/);
+
+  const safety = stripComments(readFileSync("scripts/smoke-safety.ts", "utf8"));
+  assert.match(safety, /WRITE_SMOKE_TEST !== "1"/);
+  assert.match(safety, /env\.CI !== "true"/);
+  assert.match(safety, /env\.VERCEL_ENV/);
+  assert.match(safety, /DATABASE_URL must exactly match/);
+  assert.match(safety, /target\.remote/);
+});
+
+test("runtime smoke output never echoes response bodies or database credentials", () => {
   const smoke = stripComments(readFileSync("scripts/smoke-runtime.ts", "utf8"));
   const db = stripComments(readFileSync("scripts/smoke-db.ts", "utf8"));
-
-  for (const forbidden of ["console.log(result.text", "console.log(text", "connectionString: process.env.DATABASE_URL}\""]) {
+  for (const forbidden of [
+    "console.log(result.text",
+    "console.log(text",
+    "connectionString: process.env.DATABASE_URL}",
+  ]) {
     assert.equal(smoke.includes(forbidden), false, `must not print ${forbidden}`);
   }
-  // Only status codes and error codes leave the process.
   assert.match(smoke, /runtime-smoke \$\{JSON\.stringify/);
-  // The database helper reports success as a boolean, never a row.
   assert.match(db, /Promise<boolean>/);
   assert.equal(db.includes("console.log"), false);
+  assert.doesNotMatch(db, /rejectUnauthorized:\s*false/);
 });

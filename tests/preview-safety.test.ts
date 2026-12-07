@@ -52,13 +52,18 @@ test("Preview disables background cleanup and read-session maintenance writes", 
   const hygiene = readSource("src/lib/db/hygiene-schedule.ts");
   const sessions = readSource("src/lib/security/account-session.ts");
   const proxy = readSource("src/proxy.ts");
-  const smoke = readSource("scripts/smoke-runtime.ts");
+  const readSmoke = readSource("scripts/production-read-smoke.ts");
+  const writeSmoke = readSource("scripts/smoke-runtime.ts");
+  const smokeSafety = readSource("scripts/smoke-safety.ts");
   const deploymentProbe = readSource("scripts/verify-deployment.ts");
 
   assert.match(hygiene, /isReadOnlyPreview\(\)/);
   assert.match(sessions, /!isReadOnlyPreview\(\)/);
   assert.match(proxy, /shouldBlockPreviewRequest\(request\.method, path\)/);
   assert.match(proxy, /!readOnlyPreview[\s\S]*?recordThreat/);
-  assert.match(smoke, /VERCEL_ENV === "preview"[\s\S]*?runtime-smoke skipped/);
+  assert.match(readSmoke, /VERCEL_ENV === "preview"[\s\S]*?production-read-smoke skipped/);
+  assert.match(writeSmoke, /resolveWriteSmokeDatabaseTarget\(\)/);
+  assert.match(smokeSafety, /env\.VERCEL_ENV/);
+  assert.match(smokeSafety, /WRITE_SMOKE_TEST !== "1"/);
   assert.match(deploymentProbe, /VERCEL_ENV === "preview"[\s\S]*?database: "not contacted"/);
 });

@@ -144,14 +144,9 @@ async function main(): Promise<Report> {
     return { ok: false, checks, failures };
   }
 
-  // Which endpoint the build is actually pointed at. The host and role are
-  // configuration, not secrets; the password never leaves the process.
-  try {
-    const target = new URL(process.env.DATABASE_URL ?? "");
-    checks.target = `${decodeURIComponent(target.username)}@${target.hostname}:${target.port}${target.pathname}`;
-  } catch {
-    checks.target = "unparseable";
-  }
+  // Do not include host, username, port, database name, or URL fragments in
+  // build logs. The operator maps the target in the secured Vercel dashboard.
+  checks.target = process.env.DATABASE_URL ? "configured (details redacted)" : "missing";
 
   try {
     const startedAt = Date.now();
