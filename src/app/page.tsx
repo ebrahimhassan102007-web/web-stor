@@ -4,6 +4,7 @@ import {
   getCategoriesWithCounts,
   getMarketplaceHomeSections,
 } from "@/lib/catalog";
+import { MarketCard } from "@/components/market-card";
 import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedShelf } from "@/components/shopper-lists";
 import { SectionHeader, AlertBanner } from "@/components/ui/marketplace";
@@ -13,6 +14,7 @@ import { Reveal } from "@/components/reveal";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
 import { formatCents } from "@/lib/money";
+import { MARKETS } from "@/lib/markets";
 
 export const dynamic = "force-dynamic";
 
@@ -106,13 +108,17 @@ export default async function HomePage() {
                 <span>{t.hero.ctaBrowse}</span>
                 <span aria-hidden="true">{isRtl ? "←" : "→"}</span>
               </Link>
+              <Link href="/markets" className="btn-secondary min-h-10 px-4 py-2 text-xs sm:text-sm">
+                <span aria-hidden="true">✦</span>
+                <span>{locale === "ar" ? "الأسواق" : "Markets"}</span>
+              </Link>
               <Link href="/offers" className="btn-buy min-h-10 px-4 py-2 text-xs sm:text-sm">
                 <span aria-hidden="true">🔥</span>
                 <span>{t.mp.home.heroSecondaryCta}</span>
               </Link>
               <Link
                 href="/seller"
-                className="hidden min-h-10 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/15 sm:inline-flex sm:text-sm"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/15 sm:px-4 sm:text-sm"
               >
                 <span aria-hidden="true">🏪</span>
                 <span>{t.mp.home.heroSellCta}</span>
@@ -179,11 +185,42 @@ export default async function HomePage() {
       </section>
 
       {/* ================================================================ */}
-      {/* B. CATEGORIES GRID                                               */}
+      {/* B. THE EIGHT MARKET HUBS                                         */}
+      {/* ================================================================ */}
+      <section aria-labelledby="home-markets" data-testid="home-market-hubs">
+        <SectionHeader
+          eyebrow={locale === "ar" ? "وجهات جديدة" : "New destinations"}
+          title={
+            <span id="home-markets">
+              {locale === "ar" ? "تسوّق حسب السوق" : "Explore the eight markets"}
+            </span>
+          }
+          subtitle={
+            locale === "ar"
+              ? "ثمانية أسواق متخصصة، لكل منها صفحة وفلاتر تناسب نوع الإعلانات."
+              : "Eight focused markets, each with its own page and category-specific filters."
+          }
+          actionHref="/markets"
+          actionLabel={locale === "ar" ? "عرض جميع الأسواق" : "View all markets"}
+          isRtl={isRtl}
+        />
+        <Reveal className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          {MARKETS.map((market) => (
+            <MarketCard key={market.slug} market={market} locale={locale} />
+          ))}
+        </Reveal>
+      </section>
+
+      {/* ================================================================ */}
+      {/* C. EXISTING DIGITAL CATALOGUE CATEGORIES                        */}
       {/* ================================================================ */}
       <section aria-labelledby="home-categories">
         <SectionHeader
-          title={<span id="home-categories">{t.mp.home.categoriesTitle}</span>}
+          title={
+            <span id="home-categories">
+              {locale === "ar" ? "فئات الكتالوج الرقمي" : "Digital catalogue categories"}
+            </span>
+          }
           subtitle={t.mp.home.categoriesSub}
           actionHref="/products"
           actionLabel={t.home.viewAll}
@@ -231,7 +268,7 @@ export default async function HomePage() {
       </section>
 
       {/* ================================================================ */}
-      {/* C. TRENDING NOW (BEST SELLERS)                                    */}
+      {/* D. TRENDING NOW (BEST SELLERS)                                    */}
       {/* ================================================================ */}
       {sections.bestSellers.length > 0 && (
         <section aria-labelledby="home-bestsellers">
@@ -258,7 +295,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* D. TODAY'S OFFERS                                                 */}
+      {/* E. TODAY'S OFFERS                                                 */}
       {/* ================================================================ */}
       {sections.deals.length > 0 && (
         <section aria-labelledby="home-deals">
@@ -292,7 +329,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* E. RECOMMENDED FOR YOU                                           */}
+      {/* F. RECOMMENDED FOR YOU                                           */}
       {/* ================================================================ */}
       {sections.recommended.length > 0 && (
         <section aria-labelledby="home-recommended">
@@ -318,7 +355,7 @@ export default async function HomePage() {
       )}
 
       {/* ================================================================ */}
-      {/* F. NEW ARRIVALS                                                  */}
+      {/* G. NEW ARRIVALS                                                  */}
       {/* ================================================================ */}
       {sections.newArrivals.length > 0 && (
         <section aria-labelledby="home-new-arrivals">
@@ -347,7 +384,7 @@ export default async function HomePage() {
       <RecentlyViewedShelf />
 
       {/* ================================================================ */}
-      {/* G. TRUST & MARKETPLACE SERVICE GUARANTEES                        */}
+      {/* H. TRUST & MARKETPLACE SERVICE GUARANTEES                        */}
       {/* ================================================================ */}
       <Card as="section" className="p-4 sm:p-6">
         <SectionHeader

@@ -116,6 +116,14 @@ async function waitForServer(): Promise<boolean> {
 }
 
 async function main(): Promise<number> {
+  // This harness intentionally exercises account/cart/checkout write paths.
+  // Never run it in a Preview deployment, even if the project enables the
+  // smoke flag for all environments.
+  if (process.env.VERCEL_ENV === "preview") {
+    console.log("runtime-smoke skipped (Preview is read-only)");
+    return 0;
+  }
+
   if (process.env.SMOKE_DEPLOYMENT !== "1") {
     console.log("runtime-smoke skipped (set SMOKE_DEPLOYMENT=1 to run it)");
     return 0;

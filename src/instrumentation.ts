@@ -5,9 +5,10 @@
  * `npm run db:migrate` as a separate, reviewed deployment step, then seed only
  * when intentionally requested with `npm run db:seed`.
  *
- * Until DATABASE_URL is configured, public catalogue pages render a clearly
- * limited, read-only preview from the checked-in catalogue source. APIs that
- * persist carts, accounts, or orders still require PostgreSQL and fail closed.
+ * When DATABASE_URL is intentionally absent (including safe Vercel Preview),
+ * public catalogue pages render a clearly limited, read-only view from the
+ * checked-in catalogue source. APIs that persist carts, accounts, or orders
+ * still require PostgreSQL and fail closed.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

@@ -21,9 +21,9 @@ for (const vp of viewports) {
       const drawer = page.getByTestId("nav-drawer");
       await expect(drawer).toBeVisible();
 
-      // All 15 nav links visible (drawer scrolls internally if needed).
+      // All 16 navigation links remain available (drawer scrolls internally if needed).
       const links = drawer.locator("nav a");
-      await expect(links).toHaveCount(16); // 15 nav + drawer add-funds "+"
+      await expect(links).toHaveCount(16);
 
       // Drawer is NOT clipped into the header strip: it spans viewport height.
       const box = await drawer.boundingBox();

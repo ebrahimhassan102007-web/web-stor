@@ -10,6 +10,7 @@ export type EnvLike = Record<string, string | undefined>;
 export function validateEnv(env: EnvLike = process.env): string[] {
   const errors: string[] = [];
   const isProd = env.NODE_ENV === "production";
+  const isReadOnlyPreview = env.VERCEL_ENV === "preview";
 
   const secret = (name: string, minLength: number) => {
     const value = env[name]?.trim() ?? "";
@@ -57,7 +58,7 @@ export function validateEnv(env: EnvLike = process.env): string[] {
     errors.push("VAULT_KEY_PEPPER must encode exactly 32 bytes as hex or base64url");
   }
 
-  if (isProd && !env.DATABASE_URL?.trim()) {
+  if (isProd && !isReadOnlyPreview && !env.DATABASE_URL?.trim()) {
     errors.push("DATABASE_URL must be set in production");
   }
 
@@ -84,7 +85,7 @@ export function validateEnv(env: EnvLike = process.env): string[] {
   }
 
   const googleSet = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"].filter((k) => env[k]?.trim());
-  if (googleSet.length === 1) {
+  if (!isReadOnlyPreview && googleSet.length === 1) {
     errors.push("Partial Google configuration: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET together");
   }
 

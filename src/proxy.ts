@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { classifyRequestPath, isBrowserSubresource } from "@/lib/security/threat-policy";
+import { isReadOnlyPreview, shouldBlockPreviewRequest } from "@/lib/security/preview-safety";
 import { recordThreat } from "@/lib/security/threat-shield";
 
 /**
@@ -57,21 +58,56 @@ function hiddenNotFound(nonce: string, isDev: boolean): NextResponse {
   });
 }
 
+/** Stop mutations before an API route, Server Action or OAuth GET can run. */
+function previewReadOnlyResponse(
+  method: string,
+  path: string,
+  nonce: string,
+  isDev: boolean,
+): NextResponse {
+  const isApi = path === "/api" || path.startsWith("/api/");
+  const headers = securityHeaders(nonce, isDev);
+  headers["X-Evora-Preview-Safety"] = "read-only";
+
+  if (isApi) {
+    headers["Content-Type"] = "application/json; charset=utf-8";
+    return new NextResponse(JSON.stringify({ ok: false, error: "PREVIEW_READ_ONLY" }), {
+      status: 503,
+      headers,
+    });
+  }
+
+  headers.Allow = "GET, HEAD, OPTIONS";
+  return new NextResponse(null, {
+    status: method.toUpperCase() === "GET" ? 503 : 405,
+    headers,
+  });
+}
+
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const path = request.nextUrl.pathname;
+  const readOnlyPreview = isReadOnlyPreview();
 
   const verdict = classifyRequestPath(path);
   if (verdict.action !== "allow") {
     // Tier 1: record + ban. Never throws, never changes the 404. A browser
     // *subresource* load (`<img src="/.env">` planted on a third-party page) is
     // still a 404 but is never a strike: otherwise a stranger could frame any
-    // visitor into a ban.
-    if (verdict.action === "trap" && !isBrowserSubresource(request.headers)) {
+    // visitor into a ban. Preview must not make threat-recording DB writes.
+    if (
+      !readOnlyPreview &&
+      verdict.action === "trap" &&
+      !isBrowserSubresource(request.headers)
+    ) {
       await recordThreat(request, "scanner_path", { detail: verdict.family });
     }
     return hiddenNotFound(nonce, isDev);
+  }
+
+  if (shouldBlockPreviewRequest(request.method, path)) {
+    return previewReadOnlyResponse(request.method, path, nonce, isDev);
   }
 
   const csp = securityHeaders(nonce, isDev)["Content-Security-Policy"];
@@ -114,7 +150,7 @@ export const config = {
      * the shield.
      */
     {
-      source: "/((?!api|_next/static|_next/image|favicon.ico).*)",
+      source: "/((?!_next/static|_next/image|favicon.ico).*)",
     },
   ],
 };

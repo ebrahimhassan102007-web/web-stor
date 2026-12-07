@@ -42,17 +42,18 @@ test("S-27: the header keeps every selector the e2e suite drives", () => {
   assert.match(header, /const drawerRef = useRef<HTMLElement>\(null\)/);
   assert.match(header, /root\.style\.overflow = "hidden"/);
 
-  // Exactly fifteen drawer destinations + the one "add funds" link = the
-  // sixteen anchors e2e/header.spec.ts counts. Adding a rail entry must never
-  // leak into the drawer nav.
+  // Sixteen navigation destinations plus the separate add-funds action. The
+  // markets directory is intentionally reachable from both the desktop rail
+  // and the mobile drawer.
   const navItemsBlock = header.slice(
     header.indexOf("const navItems = ["),
     header.indexOf("] as const;", header.indexOf("const navItems = [")),
   );
   const drawerLinks = navItemsBlock.match(/\{ href: "/g) ?? [];
-  // Twelve fixed destinations plus the three live departments the layout passes
-  // in (`navCategories.slice(0, 3)`), so the drawer still renders fifteen.
-  assert.equal(drawerLinks.length, 12, "the drawer must keep twelve fixed destinations");
+  // Thirteen fixed destinations plus the three live departments passed in via
+  // `navCategories.slice(0, 3)`, for sixteen links in the drawer.
+  assert.equal(drawerLinks.length, 13, "the drawer must keep thirteen fixed destinations");
+  assert.ok(navItemsBlock.includes('href: "/markets"'), "the drawer surfaces all markets");
   assert.match(navItemsBlock, /navCategories\.slice\(0, 3\)\.map\(/);
   assert.equal(
     navItemsBlock.includes("category=subscriptions") ||

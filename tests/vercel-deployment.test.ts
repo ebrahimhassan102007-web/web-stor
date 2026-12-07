@@ -69,6 +69,26 @@ test("S-28: validateEnv stays pure, so build-time skips cannot hide real errors"
   assert.deepEqual(buildPhase, runtime, "the phase must not change what is wrong");
 });
 
+test("read-only Vercel Preview can start with DATABASE_URL withheld", () => {
+  const errors = validateEnv({
+    NODE_ENV: "production",
+    VERCEL_ENV: "preview",
+    SESSION_SECRET: "s".repeat(32),
+    AUTH_SECRET: "a".repeat(32),
+    WALLET_TOPUP_WEBHOOK_SECRET: "w".repeat(32),
+    TOTP_ENCRYPTION_KEY: "a".repeat(64),
+    TOTP_ENCRYPTION_KEY_ID: "preview-key",
+    FULFILLMENT_ENCRYPTION_KEY: "b".repeat(64),
+    FULFILLMENT_ENCRYPTION_KEY_ID: "preview-fulfillment",
+    VAULT_MASTER_KEY: "c".repeat(64),
+    VAULT_MASTER_KEY_ID: "preview-vault",
+    APP_ORIGIN: "https://preview.example",
+    GOOGLE_CLIENT_ID: "configured-but-disabled-in-preview",
+  });
+  assert.deepEqual(errors, []);
+  assert.match(source("src/lib/env.ts"), /isProd && !isReadOnlyPreview && !env\.DATABASE_URL/);
+});
+
 test("S-28: no insecure fallback secret exists for production", () => {
   const env = source("src/lib/env.ts");
   // No default value may be substituted for a required secret.

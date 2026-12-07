@@ -122,6 +122,17 @@ function classify(error: unknown): string {
 }
 
 async function main(): Promise<Report> {
+  // Preview deployments deliberately receive no DATABASE_URL. In addition to
+  // being read-only, their build probe must not depend on or connect to the
+  // production database shared with the Production environment.
+  if (process.env.VERCEL_ENV === "preview") {
+    return {
+      ok: true,
+      checks: { environment: "preview-read-only", database: "not contacted" },
+      failures: [],
+    };
+  }
+
   const failures: string[] = [];
   const checks: Record<string, unknown> = {};
 
