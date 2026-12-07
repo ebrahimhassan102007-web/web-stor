@@ -57,19 +57,19 @@ test("a deployment with no platform hostnames trusts only APP_ORIGIN", () => {
   assert.deepEqual([...origins], ["https://shop.example.com"]);
 });
 
-test("APP_ORIGIN must be a bare https origin", () => {
+test("APP_ORIGIN must be HTTPS outside the exact local smoke origin", () => {
   for (const value of [
     "http://shop.example.com",
-    "https://shop.example.com/",
+    "http://127.0.0.1:3100",
+    "http://localhost.evil.example:3100",
     "https://shop.example.com/path",
     "https://user:pass@shop.example.com",
     "",
     undefined,
   ]) {
-    if (value === "https://shop.example.com/") {
-      assert.equal(normalizeOrigin(value), "https://shop.example.com");
-      continue;
-    }
     assert.equal(normalizeOrigin(value), null, String(value));
   }
+
+  assert.equal(normalizeOrigin("https://shop.example.com/"), "https://shop.example.com");
+  assert.equal(normalizeOrigin("http://localhost:3100"), "http://localhost:3100");
 });

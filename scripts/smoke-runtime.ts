@@ -16,7 +16,11 @@ import { hashPassword } from "../src/lib/security/auth-core";
 import { getDbClient } from "./smoke-db";
 import { resolveWriteSmokeDatabaseTarget } from "./smoke-safety";
 import { auditDepartmentLinks } from "./smoke-departments";
-import { auditPageLinksAndImages, auditResponsiveCss } from "./smoke-links-images";
+import {
+  auditPageLinksAndImages,
+  auditResponsiveCss,
+  extractStylesheetHrefs,
+} from "./smoke-links-images";
 
 const require = createRequire(import.meta.url);
 
@@ -254,17 +258,22 @@ async function main(): Promise<number> {
     results["header chrome"] = headerChrome ? "ok" : "missing";
     if (!headerChrome) failures.push("header chrome did not render");
 
-    // Motion: the hero ships staged (not as one fading block) and the served
-    // stylesheet really contains the motion layer and its reduced-motion exit.
+    // Motion and responsive rules may live in different Next.js CSS chunks.
+    // Fetch every same-origin stylesheet before auditing the rendered result.
     const stagedHero = (home.match(/class="hero-step/g) ?? []).length;
-    const cssHref = home.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1];
-    const cssFile = cssHref ? await request(cssHref) : null;
-    const cssText = cssFile?.text ?? "";
+    const stylesheetPaths = extractStylesheetHrefs(home);
+    const stylesheets = await Promise.all(stylesheetPaths.map((path) => request(path)));
+    const cssText = stylesheets.map((stylesheet) => stylesheet.text).join("\n");
+    const failedStylesheets = stylesheets.filter((stylesheet) => stylesheet.status !== 200).length;
+    results["stylesheets"] = `${stylesheets.length} file(s) / ${failedStylesheets} failed`;
+    if (stylesheets.length === 0) failures.push("homepage rendered no local stylesheets");
+    if (failedStylesheets > 0) failures.push(`${failedStylesheets} stylesheet request(s) failed`);
+
     const motionCss =
       cssText.includes("evora-hero-in") && /prefers-reduced-motion:\s*reduce/.test(cssText);
     results["motion"] = `${stagedHero} staged steps / css:${motionCss ? "ok" : "missing"}`;
     if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
-    if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
+    if (!motionCss) failures.push("motion layer is missing from the served stylesheets");
 
     // Branding: the storefront ships as E-Vora and nothing else — no foreign
     // platform name, and no trace of the name the project used to carry. The
