@@ -55,5 +55,12 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@esbuild-kit/esm-loader": {
+      "@esbuild-kit/core-utils": {
+        "esbuild": "0.25.12"
+      }
+    }
   }
 }
