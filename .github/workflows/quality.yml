@@ -132,6 +132,12 @@ jobs:
           fi
           exit "$result"
 
+      # Start the already-built production server in isolated Preview mode. The
+      # app process receives no database URL or test-DB aliases, proving its
+      # fail-closed health response and database-free public market pages.
+      - name: Preview runtime without database credentials
+        run: env -u DATABASE_URL -u DRIZZLE_KIT_DATABASE_URL -u TEST_DATABASE_URL npm run test:preview-runtime
+
       # Visual review: `e2e/visual.spec.ts` writes the locale × theme ×
       # viewport screenshot matrix here. Uploaded even on failure so a
       # regression can be reviewed without re-running the job locally.

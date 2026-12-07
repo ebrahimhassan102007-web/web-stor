@@ -50,7 +50,29 @@ test("homepage presents all eight markets and every market card opens its own ho
     expect(response?.status(), `status for /markets/${market.slug}`).toBeLessThan(400);
     await expect(page.locator("main h1").first()).toHaveText(market.en);
     await expect(page.getByTestId("market-empty-state")).toBeVisible();
-    await expect(page.locator("fieldset.market-filter-controls")).toBeDisabled();
+    const filters = page.locator("fieldset.market-filter-controls");
+    // Playwright reported the fieldset itself enabled even though the mounted
+    // DOM has its native disabled flag. Verify that flag and inspect the actual
+    // controls' effective :disabled state inherited from the fieldset.
+    expect(await filters.evaluate((node) => (node as HTMLFieldSetElement).disabled)).toBe(true);
+    await expect(filters).toHaveAttribute("disabled", "");
+    const filterControls = await filters
+      .locator("input, select, textarea, button")
+      .evaluateAll((controls) =>
+        controls.map((control) => ({
+          tagName: control.tagName.toLowerCase(),
+          disabled: control.matches(":disabled"),
+        })),
+      );
+    expect(filterControls.map((control) => control.tagName)).toEqual(
+      expect.arrayContaining(["input", "select"]),
+    );
+    expect(
+      filterControls.filter((control) => !control.disabled),
+      `every mounted filter control should be disabled: ${filterControls
+        .map((control) => `${control.tagName}=${control.disabled}`)
+        .join(", ")}`,
+    ).toEqual([]);
     await expect(page.getByText("No live listings in this market yet")).toBeVisible();
     await expect(page.locator("[data-live-listing], [data-price]")).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Explore all markets/ }).first()).toHaveAttribute("href", "/markets");
@@ -120,11 +142,16 @@ test("sign-in screen and Google entry point render without starting an OAuth wri
   // Do not click the OAuth endpoint: it creates one-time state in PostgreSQL.
 });
 
-test("database-disabled health path is explicit while public market pages remain usable", async ({ page }) => {
+test("health status matches database availability while public markets remain usable", async ({ page }) => {
   const health = await page.request.get("/api/health");
-  expect(health.status()).toBe(503);
   const healthBody = await health.json();
-  expect(healthBody.data.database).toBe("unavailable");
+  const databaseState = healthBody.data.database;
+
+  expect(["ok", "unavailable"]).toContain(databaseState);
+  expect(health.status()).toBe(databaseState === "ok" ? 200 : 503);
+  // This CI suite is wired to a live disposable PostgreSQL service; runs
+  // without a configured database must instead fail closed with 503.
+  expect(databaseState).toBe(process.env.DATABASE_URL?.trim() ? "ok" : "unavailable");
 
   const response = await page.goto("/markets/gaming");
   expect(response?.status()).toBe(200);
