@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Client } from "pg";
-import { resolveDatabaseUrl } from "./config";
+import { resolveDatabaseConnectionConfig } from "./config";
 
 /**
  * Explicit, transactional Drizzle migration handling.
@@ -85,6 +85,7 @@ export type MigratePostgresOptions = Omit<
   "client"
 > & {
   connectionString?: string;
+  caCert?: string;
 };
 
 const MIGRATION_LOCK_ID = 814_731_903;
@@ -847,8 +848,13 @@ export async function migrateDatabase({
 export async function migratePostgres(
   options: MigratePostgresOptions = {},
 ): Promise<MigrationResult> {
+  const connectionConfig = resolveDatabaseConnectionConfig({
+    DATABASE_URL: options.connectionString ?? process.env.DATABASE_URL,
+    DATABASE_CA_CERT: options.caCert ?? process.env.DATABASE_CA_CERT,
+  });
   const client = new Client({
-    connectionString: options.connectionString ?? resolveDatabaseUrl(),
+    connectionString: connectionConfig.connectionString,
+    ssl: connectionConfig.ssl,
   });
   await client.connect();
   try {

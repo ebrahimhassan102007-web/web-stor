@@ -13,18 +13,7 @@
  */
 import "dotenv/config";
 import { migratePostgres } from "../src/lib/db/migrations";
-import { resolveDatabaseUrl } from "../src/lib/db/config";
-
-function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (host === "localhost" || host === "::1") return true;
-  const octets = host.split(".");
-  return (
-    octets.length === 4 &&
-    octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255) &&
-    Number(octets[0]) === 127
-  );
-}
+import { resolveDatabaseConnectionConfig } from "../src/lib/db/config";
 
 function hasFlag(flag: string): boolean {
   return process.argv.slice(2).includes(flag);
@@ -38,9 +27,8 @@ async function main(): Promise<void> {
     }
   }
 
-  const databaseUrl = resolveDatabaseUrl();
-  const host = new URL(databaseUrl).hostname;
-  const remote = !isLoopbackHost(host);
+  const connectionConfig = resolveDatabaseConnectionConfig();
+  const remote = !connectionConfig.isLoopback;
   if (remote && process.env.ALLOW_REMOTE_MIGRATION !== "YES") {
     throw new Error(
       "Refusing a remote migration target. Set ALLOW_REMOTE_MIGRATION=YES only after confirming the target is the intended database.",
@@ -59,7 +47,8 @@ async function main(): Promise<void> {
 
   const dryRun = hasFlag("--dry-run");
   const result = await migratePostgres({
-    connectionString: databaseUrl,
+    connectionString: connectionConfig.connectionString,
+    caCert: typeof connectionConfig.ssl === "object" ? connectionConfig.ssl.ca : undefined,
     adoptExisting: hasFlag("--adopt-existing"),
     dryRun,
   });

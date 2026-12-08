@@ -4,7 +4,7 @@ import {
   type NodePgDatabase,
 } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { resolveDatabaseUrl } from "./config";
+import { resolveDatabaseConnectionConfig } from "./config";
 import * as schema from "./schema";
 
 /**
@@ -26,12 +26,14 @@ let liveDb: Database | undefined = globalForDb.__evoraDb;
 function getDatabase(): Database {
   if (liveDb) return liveDb;
 
-  // Resolving the URL is deliberately separate from connecting. The startup
-  // hook performs the same validation, while this lazy path keeps build-time
-  // module loading from opening a socket. Any actual query still fails closed
-  // when configuration is missing or malformed.
+  // Resolving the connection config (including required TLS CA for remote
+  // hosts) is deliberately separate from connecting. The startup hook runs the
+  // same check, while this lazy path keeps build-time module loading from
+  // opening a socket. Any actual query still fails closed if misconfigured.
+  const connectionConfig = resolveDatabaseConnectionConfig();
   const pool = (globalForDb.__evoraPool ??= new Pool({
-    connectionString: resolveDatabaseUrl(),
+    connectionString: connectionConfig.connectionString,
+    ssl: connectionConfig.ssl,
     max: 10,
   }));
   liveDb = drizzleNode({ client: pool, schema });

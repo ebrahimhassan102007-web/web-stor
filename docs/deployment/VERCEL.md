@@ -43,6 +43,7 @@ configuration mistakes until release day.
 **Core**
 
 - `DATABASE_URL`
+- `DATABASE_CA_CERT` (PEM-encoded CA certificate required for all non-loopback PostgreSQL hosts; literal `\n` escapes are supported for single-line env inputs)
 - `APP_ORIGIN`
 - `SESSION_SECRET` (≥ 32 chars)
 - `AUTH_SECRET` (≥ 32 chars)
@@ -337,3 +338,54 @@ loudly at build time instead of serving a 500.
 npm run verify:deployment                       # against $DATABASE_URL
 npm run verify:deployment -- --allow-empty-catalog
 ```
+
+---
+
+## 6. PostgreSQL TLS configuration and `DATABASE_CA_CERT`
+
+### 6.1 Problem background (`SELF_SIGNED_CERT_IN_CHAIN`)
+
+- **Observed error:** `web-stor-preview` Production deployment `dpl_8VDeS786DRhW5r31CA3kZ6qPs1yw` (`main` `20188cb`) failed at `prebuild` (`npm run verify:deployment`) with `self-signed certificate in certificate chain` (`SELF_SIGNED_CERT_IN_CHAIN`) while executing `select 1`.
+- **Verified code & environment facts:**
+  - Deployment `dpl_8VDeS786DRhW5r31CA3kZ6qPs1yw` had `DATABASE_URL` configured without `DATABASE_CA_CERT`.
+  - Prior `main` runtime code (`src/lib/db/index.ts`) initialized `new Pool({ connectionString: resolveDatabaseUrl(), max: 10 })` without an explicit `ssl.ca` configuration; `resolveDatabaseUrl()` set `sslmode=verify-full` and relied solely on Node.js's built-in root trust store.
+  - Installed `pg@8.23.0` / `pg-connection-string@2.14.1` merges parsed URL SSL parameters on top of programmatic `Pool`/`Client` options (`Object.assign({}, config, parse(config.connectionString))`). Without stripping SSL query parameters from `connectionString`, URL parameters (`sslmode`, `sslrootcert`, `ssl`, etc.) can override programmatic `ssl` options. Additionally, `pg` sets TLS `servername` only for DNS hostnames and omits `host`/`servername` for IP literals, causing `tls.connect` to check `"localhost"` unless `ssl.host` is passed explicitly.
+- **Why explicit CA verification is required:** Node.js only trusts CAs bundled into its default root store; when a remote PostgreSQL host or pooler terminates TLS with a chain anchored in a project CA not present in Node's trust store (or when URL/driver parameters conflict), TLS verification rejects the chain. *(Note: the exact live Production server certificate chain could not be inspected from the sandbox or connectors, so this runbook does not assume Supabase certificates are universally absent from Node's trust store.)* Explicit CA configuration via `DATABASE_CA_CERT` plus stripped URL SSL parameters ensures verified TLS with `rejectUnauthorized: true`, `minVersion: "TLSv1.2"`, and preserved hostname verification (`checkServerIdentity`).
+
+### 6.2 Acquiring `DATABASE_CA_CERT` from Supabase
+
+> **UI path note:** Supabase's current CA download endpoint is not exposed through the read-only Supabase connector, so verify the navigation labels below in the Supabase Web UI if the dashboard layout changes.
+
+1. Open **Supabase Dashboard → Project → Database Settings → SSL Configuration**.
+2. Download the current project CA certificate (e.g., `prod-ca-2021.crt` or the project's active CA bundle).
+3. Verify the downloaded file is **PEM-encoded X.509 certificate text** (`-----BEGIN CERTIFICATE-----` ... `-----END CERTIFICATE-----` blocks only — never a private key).
+4. Store the PEM contents in the Vercel environment variable **`DATABASE_CA_CERT`** (both multiline PEM and single-line `\n`-escaped strings are accepted by `parseDatabaseCaCert`).
+5. **Never** commit certificate contents, `DATABASE_URL`, or credentials to source code, `.env.example`, or Git.
+
+### 6.3 Required Vercel environment configuration
+
+- **`web-stor-preview` (`prj_qNhqJ0LkrOSvtRAAfpU43hUlpZ9C`):** `DATABASE_CA_CERT` is required for any live remote Preview database connection (alongside an isolated Preview `DATABASE_URL`). *(Verified state at time of writing: Preview builds without `DATABASE_URL` and `DATABASE_CA_CERT` run in read-only mode without contacting a database; `DATABASE_CA_CERT` is not configured in either Preview or Production.)*
+- **`web-stor` (`prj_JjGNJbc4Zb4VdO7MzkEtxzqaRIjy`):** `DATABASE_CA_CERT` is required for Production remote database connections. *(Verified state at time of writing: `DATABASE_CA_CERT` is not configured in `web-stor` Production or Preview.)*
+- **Owner prerequisites before merging/deploying:** The project owner must add `DATABASE_CA_CERT` in Vercel and test it on Preview before merging and deploying this TLS change. **Production environment variable changes, Production deployments, and Production promotions require explicit owner authorization and are never performed automatically.**
+
+### 6.4 Fail-closed security guarantees
+
+For every non-loopback host (including unspecified addresses `0.0.0.0` / `::`, RFC1918 private IPv4 ranges, IPv4/IPv6 link-local addresses, and remote/container hostnames):
+
+- Missing `DATABASE_CA_CERT` throws an immediate configuration error before opening any network socket (`assertDatabaseConfigured` / `resolveDatabaseConnectionConfig`).
+- Empty, malformed, non-PEM, invalid X.509, or private-key values in `DATABASE_CA_CERT` fail closed.
+- URL overrides (`ssl`, `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `uselibpqcompat`, `sslnegotiation`) are stripped, and any `host*` query override (`host`, `hostaddr`, `hostaddr_replica`, case-insensitive) is rejected.
+- `rejectUnauthorized: true`, `minVersion: "TLSv1.2"`, and Node's default `checkServerIdentity` hostname check remain enabled. No insecure fallback (`rejectUnauthorized: false`, `sslmode=no-verify`, or plaintext) is permitted.
+
+Only explicit local loopback targets (`localhost`, `localhost.`, `127.0.0.0/8`, `::1`) default to `ssl: false` when `DATABASE_CA_CERT` is unset (or enforce verified TLS when `DATABASE_CA_CERT` is set).
+
+### 6.5 CA rotation, verification, and rollback recovery
+
+- **CA rotation:** When Supabase rotates or updates its CA certificate, download the updated CA bundle (concatenate the existing and new PEM CA blocks while both may be served — `parseDatabaseCaCert` validates multi-certificate PEM chains), update `DATABASE_CA_CERT` in Vercel Preview first, verify Preview passes, then update Production with owner authorization and remove the retired CA block after cutover.
+- **Verifying a certificate update:**
+  1. Run `npm run verify:deployment` in the target environment (`tls:missing-or-invalid-ca` or `tls:certificate-verification` indicates a missing/mismatched CA).
+  2. In an isolated Preview deployment with Preview `DATABASE_URL` + `DATABASE_CA_CERT`, run `npm run test:preview-runtime` and confirm `positive path: connected (query succeeded)`.
+  3. Confirm `GET /api/health` returns `200` (`database: "connected"`) and runtime logs contain no `SELF_SIGNED_CERT_IN_CHAIN` errors.
+- **Recovering from a failed deployment:** Inspect build logs (`deployment-verification` output) to distinguish `tls:missing-or-invalid-ca` from `tls:certificate-verification` (endpoint/CA mismatch). Confirm `DATABASE_URL` matches the intended Supabase Dashboard → Connect → URI and `DATABASE_CA_CERT` matches that project/endpoint, fix the Preview env first, and redeploy with cleared build cache (or roll back the Vercel Production alias to the previous healthy deployment if an active deployment is impacted).
+- **Important caveat on reverting PR #53:** Reverting PR #53 does **not** guarantee database availability, because the previous configuration (`sslmode=verify-full` without `DATABASE_CA_CERT`) already failed TLS verification with `SELF_SIGNED_CERT_IN_CHAIN` (`dpl_8VDeS786DRhW5r31CA3kZ6qPs1yw`).
+

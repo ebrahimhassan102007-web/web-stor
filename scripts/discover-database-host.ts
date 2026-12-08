@@ -18,7 +18,10 @@
  */
 import "dotenv/config";
 import { Pool } from "pg";
-import { resolveDatabaseUrl } from "../src/lib/db/config";
+import {
+  resolveDatabaseConnectionConfig,
+  type DatabaseTlsOptions,
+} from "../src/lib/db/config";
 
 type Endpoint = { label: string; host: string; port: number };
 type Candidate = Endpoint & { user: string; sni?: string };
@@ -116,8 +119,16 @@ function candidates(connectionUrl: URL): Candidate[] {
   return list;
 }
 
-async function probe(candidate: Candidate, connectionUrl: URL) {
+async function probe(
+  candidate: Candidate,
+  connectionUrl: URL,
+  baseSsl: false | DatabaseTlsOptions,
+) {
   const startedAt = Date.now();
+  const ssl =
+    baseSsl === false
+      ? { rejectUnauthorized: true as const, ...(candidate.sni ? { servername: candidate.sni } : {}) }
+      : { ...baseSsl, ...(candidate.sni ? { servername: candidate.sni } : {}) };
   const pool = new Pool({
     host: candidate.host,
     port: candidate.port,
@@ -126,9 +137,7 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
     database: decodeURIComponent(connectionUrl.pathname.replace(/^\//, "")) || "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: candidate.sni
-      ? { rejectUnauthorized: true, servername: candidate.sni }
-      : { rejectUnauthorized: true },
+    ssl,
   });
 
   try {
@@ -177,7 +186,13 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
  * known one with an authentication error. Probing a known-good project this way
  * separates "this project is not pooled anywhere" from "the hostname is wrong".
  */
-async function tenantCheck(ref: string, host: string, port: number) {
+async function tenantCheck(
+  ref: string,
+  host: string,
+  port: number,
+  baseSsl: false | DatabaseTlsOptions,
+) {
+  const ssl = baseSsl === false ? { rejectUnauthorized: true as const } : baseSsl;
   const pool = new Pool({
     host,
     port,
@@ -186,7 +201,7 @@ async function tenantCheck(ref: string, host: string, port: number) {
     database: "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: { rejectUnauthorized: true },
+    ssl,
   });
 
   try {
@@ -207,12 +222,12 @@ async function tenantCheck(ref: string, host: string, port: number) {
 }
 
 async function main() {
-  const connectionString = resolveDatabaseUrl();
-  const connectionUrl = new URL(connectionString);
+  const connectionConfig = resolveDatabaseConnectionConfig();
+  const connectionUrl = new URL(connectionConfig.connectionString);
 
   const results = [];
   for (const candidate of candidates(connectionUrl)) {
-    results.push(await probe(candidate, connectionUrl));
+    results.push(await probe(candidate, connectionUrl, connectionConfig.ssl));
   }
 
   const winner = results.find((result) => result.ok);
@@ -228,7 +243,12 @@ async function main() {
     ? await Promise.all(
         altRegions.flatMap((region) =>
           ["aws-0", "aws-1"].map((cluster) =>
-            tenantCheck(altRef, `${cluster}-${region}.pooler.supabase.com`, 6543),
+            tenantCheck(
+              altRef,
+              `${cluster}-${region}.pooler.supabase.com`,
+              6543,
+              connectionConfig.ssl,
+            ),
           ),
         ),
       )

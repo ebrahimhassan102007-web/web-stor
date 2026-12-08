@@ -40,7 +40,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../src/lib/db/schema";
-import { resolveDatabaseUrl } from "../src/lib/db/config";
+import { resolveDatabaseConnectionConfig } from "../src/lib/db/config";
 import { runEphemeralHygiene } from "../src/lib/db/hygiene";
 import { banKeyForIp } from "../src/lib/security/threat-actor";
 import type { BanSnapshot } from "../src/lib/security/threat-policy";
@@ -166,9 +166,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Reading the URL validates it (and never echoes credentials).
-  const connectionString = resolveDatabaseUrl();
-  const pool = new Pool({ connectionString, max: 2 });
+  // Reading the connection config validates URL + TLS CA (and never echoes secrets).
+  const connectionConfig = resolveDatabaseConnectionConfig();
+  const pool = new Pool({
+    connectionString: connectionConfig.connectionString,
+    ssl: connectionConfig.ssl,
+    max: 2,
+  });
   const db = drizzle({ client: pool, schema });
 
   try {
