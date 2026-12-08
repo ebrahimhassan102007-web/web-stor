@@ -1,0 +1,68 @@
+name: Preview database migration
+
+# Applies the explicit schema migrations to the isolated Neon PREVIEW database
+# only. Manual trigger, PR #50 branch only, and the `evora-preview` environment
+# (its secret is not readable by any other branch). It never uses
+# --adopt-existing or db:push, and it refuses to run unless the secret points at
+# the expected direct (non-pooled) Preview endpoint and database name.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    # The branch restriction is enforced by the `evora-preview` environment's
+    # deployment-branch policy (custom branches: PR #50 branch only). This
+    # condition only refuses main and non-branch refs.
+    if: startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: evora-preview
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify the target is the isolated Preview database
+        env:
+          DATABASE_URL: ${{ secrets.EVORA_PREVIEW_DATABASE_URL }}
+          EXPECTED_PREVIEW_HOST: ${{ vars.EVORA_PREVIEW_DB_HOST }}
+          EXPECTED_PREVIEW_DATABASE: ${{ vars.EVORA_PREVIEW_DB_NAME }}
+        run: npx tsx scripts/preview-target-guard.ts
+
+      - name: Apply migrations (explicit command, never on startup)
+        env:
+          DATABASE_URL: ${{ secrets.EVORA_PREVIEW_DATABASE_URL }}
+          ALLOW_REMOTE_MIGRATION: "YES"
+        run: npm run db:migrate
+
+      - name: Verify migrations 0000-0013 are all recorded and unchanged
+        env:
+          DATABASE_URL: ${{ secrets.EVORA_PREVIEW_DATABASE_URL }}
+          ALLOW_REMOTE_MIGRATION: "YES"
+        run: |
+          set -o pipefail
+          npm run db:migrate -- --dry-run | tee plan.log
+          applied=$(grep -o ':apply' plan.log | wc -l)
+          adopted=$(grep -o ':adopt' plan.log | wc -l)
+          unchanged=$(grep -o ':unchanged' plan.log | wc -l)
+          echo "apply=$applied adopt=$adopted unchanged=$unchanged"
+          test "$applied" -eq 0
+          test "$adopted" -eq 0
+          test "$unchanged" -eq 14

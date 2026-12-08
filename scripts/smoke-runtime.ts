@@ -17,7 +17,8 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "../src/lib/security/auth-core";
-import { getDbClient } from "./smoke-db";
+import { getDbClient, securityGrowthFailures, type SecurityFootprint, type SmokeDb } from "./smoke-db";
+import { checkCheckoutPolicy } from "./smoke-database-guard";
 import { auditDepartmentLinks } from "./smoke-departments";
 import { auditPageLinksAndImages, auditResponsiveCss } from "./smoke-links-images";
 
@@ -30,6 +31,18 @@ const ORIGIN = process.env.APP_ORIGIN ?? BASE;
 /** Minimal cookie jar: the app sets session, cart and CSRF cookies. */
 const jar = new Map<string, string>();
 
+/**
+ * Cart ids this run created, read from its own `evora_cart` cookies (format
+ * `<uuid>.<signature>`). Carts are anonymous, so cleanup can only find them
+ * through the cookies the run itself received.
+ */
+const seenCartIds = new Set<string>();
+
+function rememberCartId(value: string): void {
+  const id = value.split(".")[0] ?? "";
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) seenCartIds.add(id.toLowerCase());
+}
+
 function rememberCookies(response: Response) {
   const raw = response.headers.getSetCookie?.() ?? [];
   for (const line of raw) {
@@ -38,6 +51,7 @@ function rememberCookies(response: Response) {
     if (index <= 0) continue;
     const name = pair.slice(0, index).trim();
     const value = pair.slice(index + 1).trim();
+    if (name === "evora_cart" && value !== "") rememberCartId(value);
     if (value === "" || /expires=Thu, 01 Jan 1970/i.test(line)) jar.delete(name);
     else jar.set(name, value);
   }
@@ -127,11 +141,23 @@ async function main(): Promise<number> {
   const smokeEmail = `smoke+${randomBytes(4).toString("hex")}@evora.test`;
   const smokePassword = `Smoke-${randomBytes(12).toString("hex")}`;
 
-  const db = await getDbClient();
-  if (!db) {
-    console.log(`runtime-smoke ${JSON.stringify({ ok: false, failures: ["database client unavailable"] })}`);
+  // Refuse before any socket is opened: checkout must be disabled, because a
+  // demo checkout would write orders and wallet rows that cleanup cannot remove.
+  const policy = checkCheckoutPolicy({ CHECKOUT_MODE: process.env.CHECKOUT_MODE });
+  if (policy) {
+    console.log(`runtime-smoke ${JSON.stringify({ ok: false, failures: [policy.reason] })}`);
     return 1;
   }
+
+  const connected = await getDbClient();
+  if (!connected.ok) {
+    console.log(`runtime-smoke ${JSON.stringify({ ok: false, failures: [connected.reason] })}`);
+    return 1;
+  }
+  const db: SmokeDb = connected.db;
+  let smokeUserId: string | null = null;
+  // Taken before any request, so the run can prove it left no threat/ban rows.
+  const securityBefore: SecurityFootprint | null = await db.securityFootprint();
 
   const server = spawn(
     process.execPath,
@@ -474,7 +500,9 @@ async function main(): Promise<number> {
     // A verified account, created the way the app hashes passwords, so the
     // sign-in path can be exercised without an email delivery provider.
     const seeded = await db.seedVerifiedUser(smokeEmail, await hashPassword(smokePassword));
-    results["seed verified user"] = seeded;
+    results["seed verified user"] = seeded.ok;
+    if (seeded.ok) smokeUserId = seeded.userId;
+    else failures.push(seeded.reason);
 
     const csrf = await request("/api/auth/csrf");
     const token = typeof csrf.payload?.token === "string" ? csrf.payload.token : undefined;
@@ -539,16 +567,24 @@ async function main(): Promise<number> {
       const checkout = await request("/api/checkout", { method: "POST", csrf: token, body: {} });
       const code = describe(checkout);
       results["POST /api/checkout"] = `${checkout.status} ${code}`;
-      // Checkout is disabled by design outside a demo deployment: a deliberate
-      // refusal is the correct answer. Only an unhandled server error is not.
-      const deliberate = checkout.status < 500 || code === "CHECKOUT_DISABLED";
-      if (!deliberate) failures.push(`checkout -> ${checkout.status} (${code})`);
+      // With CHECKOUT_MODE=disabled the only correct answer is the deliberate
+      // refusal. Any success would mean an order was created.
+      if (checkout.status < 300) failures.push("checkout succeeded although CHECKOUT_MODE=disabled");
+      else if (code !== "CHECKOUT_DISABLED") failures.push(`checkout -> ${checkout.status} (${code})`);
     }
-  } catch {
-    /* failures are already recorded */
+  } catch (error) {
+    // Name only: the message can echo a URL or a payload.
+    failures.push(`smoke run aborted: ${error instanceof Error ? error.name : "Error"}`);
   } finally {
     server.kill("SIGKILL");
-    await db.cleanup(smokeEmail);
+    const cleaned = await db.cleanup(smokeUserId, [...seenCartIds]);
+    if (!cleaned.ok) failures.push(cleaned.reason);
+    results["cleanup"] = cleaned.ok ? "removed" : "FAILED";
+    // Counted after the server is stopped, so every request the run made is included.
+    const securityAfter: SecurityFootprint | null = await db.securityFootprint();
+    const securityFailures = securityGrowthFailures(securityBefore, securityAfter);
+    failures.push(...securityFailures);
+    results["security rows"] = securityFailures.length === 0 ? "unchanged" : "CHANGED";
     await db.close();
   }
 

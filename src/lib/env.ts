@@ -57,6 +57,27 @@ export function validateEnv(env: EnvLike = process.env): string[] {
     errors.push("VAULT_KEY_PEPPER must encode exactly 32 bytes as hex or base64url");
   }
 
+  // S-27 personal-data encryption. The encryption key and the blind-index key
+  // are separate on purpose; both are mandatory in production and must each
+  // carry their own id. Values are never echoed into error messages.
+  const fieldKey = env.FIELD_ENCRYPTION_KEY?.trim() ?? "";
+  const fieldKeyId = env.FIELD_ENCRYPTION_KEY_ID?.trim() ?? "";
+  const blindKey = env.FIELD_BLIND_INDEX_KEY?.trim() ?? "";
+  const blindKeyId = env.FIELD_BLIND_INDEX_KEY_ID?.trim() ?? "";
+  if (isProd && (!fieldKey || !fieldKeyId)) {
+    errors.push("FIELD_ENCRYPTION_KEY and FIELD_ENCRYPTION_KEY_ID are required in production (personal-data encryption)");
+  }
+  if (isProd && (!blindKey || !blindKeyId)) {
+    errors.push("FIELD_BLIND_INDEX_KEY and FIELD_BLIND_INDEX_KEY_ID are required in production (personal-data encryption)");
+  }
+  if (fieldKey && !VAULT_KEY_SHAPE.test(fieldKey)) errors.push("FIELD_ENCRYPTION_KEY must encode exactly 32 bytes as hex or base64url");
+  if (blindKey && !VAULT_KEY_SHAPE.test(blindKey)) errors.push("FIELD_BLIND_INDEX_KEY must encode exactly 32 bytes as hex or base64url");
+  if (fieldKeyId && !/^[A-Za-z0-9._-]{1,64}$/.test(fieldKeyId)) errors.push("FIELD_ENCRYPTION_KEY_ID is invalid");
+  if (blindKeyId && !/^[A-Za-z0-9._-]{1,64}$/.test(blindKeyId)) errors.push("FIELD_BLIND_INDEX_KEY_ID is invalid");
+  if (Boolean(fieldKey) !== Boolean(fieldKeyId)) errors.push("Field encryption key and key id must be configured together");
+  if (Boolean(blindKey) !== Boolean(blindKeyId)) errors.push("Blind-index key and key id must be configured together");
+  if (fieldKey && blindKey && fieldKey === blindKey) errors.push("FIELD_ENCRYPTION_KEY and FIELD_BLIND_INDEX_KEY must be different keys");
+
   if (isProd && !env.DATABASE_URL?.trim()) {
     errors.push("DATABASE_URL must be set in production");
   }

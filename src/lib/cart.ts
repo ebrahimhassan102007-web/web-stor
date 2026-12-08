@@ -2,6 +2,7 @@ import "server-only";
 import { db, cartItems, products } from "@/lib/db";
 import { eq, asc, sql } from "drizzle-orm";
 import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
+import { openCartInput } from "@/lib/security/record-pii";
 
 export type CartLine = {
   id: number;
@@ -47,6 +48,7 @@ export async function getCartSummary(
       productId: cartItems.productId,
       quantity: cartItems.quantity,
       inputValue: cartItems.inputValue,
+      inputValueCiphertext: cartItems.inputValueCiphertext,
       name: products.name,
       nameAr: products.nameAr,
       slug: products.slug,
@@ -64,8 +66,10 @@ export async function getCartSummary(
     .where(eq(cartItems.cartId, cartId))
     .orderBy(asc(cartItems.createdAt));
 
-  const items: CartLine[] = rows.map(({ publiclyListable, ...r }) => ({
+  const items: CartLine[] = rows.map(({ publiclyListable, inputValueCiphertext, inputValue, ...r }) => ({
     ...r,
+    // Opened only for this cart's owner, who is the only caller of this path.
+    inputValue: openCartInput({ cartId, productId: r.productId, inputValue, inputValueCiphertext }),
     stock: publiclyListable ? r.stock : 0,
     lineTotalCents: r.unitPriceCents * r.quantity,
   }));

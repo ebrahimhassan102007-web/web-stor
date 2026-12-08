@@ -20,7 +20,9 @@
  * No `server-only` marker and no database singleton: the caller passes its
  * database so the whole claim is provable on PGlite in the test suite.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import { sealUserIdentity, userEmailWhere } from "@/lib/security/user-pii";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/lib/db/schema";
 import { accountSessions, emailVerificationCodes, users } from "@/lib/db/schema";
@@ -115,20 +117,23 @@ export async function registerEmailAccount(
         role: users.role,
       })
       .from(users)
-      .where(eq(users.email, input.email))
+      .where(userEmailWhere(input.email))
       .for("update")
       .limit(1);
 
     if (!existing) {
+      // The id is chosen here, not by the database, because it is bound into
+      // the sealed email and display name (AAD). It must exist before the row.
+      const userId = randomUUID();
       const [created] = await tx
         .insert(users)
         .values({
-          displayName: input.displayName,
-          email: input.email,
+          id: userId,
+          ...sealUserIdentity(userId, { email: input.email, displayName: input.displayName }),
           passwordHash: input.passwordHash,
           role: input.role,
         })
-        .onConflictDoNothing({ target: users.email })
+        .onConflictDoNothing({ target: users.emailBlindIndex })
         .returning({ id: users.id });
       // A concurrent request inserted the same address first: answer exactly
       // like the "already exists" branch, revealing nothing.
@@ -168,7 +173,7 @@ export async function registerEmailAccount(
       .update(users)
       .set({
         passwordHash: input.passwordHash,
-        displayName: input.displayName,
+        ...sealUserIdentity(existing.id, { email: input.email, displayName: input.displayName }),
         role: input.role,
         updatedAt: now,
       })

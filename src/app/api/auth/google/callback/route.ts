@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { db, accountSessions, emailVerificationCodes, googleOAuthStates, pendingTwoFactorChallenges, users } from "@/lib/db";
 import { planGoogleLink } from "@/lib/security/google-link";
+import { openDisplayName, sealUserIdentity, userEmailWhere } from "@/lib/security/user-pii";
 import { createAccountSession, sessionUserAgent } from "@/lib/security/account-session";
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
@@ -83,6 +85,7 @@ type LinkCandidate = {
   id: string;
   googleSub: string | null;
   displayName: string;
+  displayNameCiphertext: string | null;
   emailVerifiedAt: Date | null;
   passwordHash: string | null;
 };
@@ -90,7 +93,7 @@ type LinkCandidate = {
 async function applyGoogleLink(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   candidate: LinkCandidate,
-  input: { subject: string; displayName: string },
+  input: { subject: string; email: string; displayName: string },
   now: Date,
 ): Promise<{ id: string; firstLink: boolean }> {
   const plan = planGoogleLink(
@@ -127,7 +130,12 @@ async function applyGoogleLink(
     .set({
       googleSub: input.subject,
       emailVerifiedAt: candidate.emailVerifiedAt ?? now,
-      displayName: candidate.displayName || input.displayName,
+      // Google has just proven this address, so the row is (re)sealed here. That
+      // also upgrades a legacy plaintext row the first time it is linked.
+      ...sealUserIdentity(candidate.id, {
+        email: input.email,
+        displayName: openDisplayName(candidate) || input.displayName,
+      }),
       ...(plan.clearPasswordHash ? { passwordHash: null } : {}),
       updatedAt: now,
     })
@@ -141,6 +149,7 @@ const linkColumns = {
   id: users.id,
   googleSub: users.googleSub,
   displayName: users.displayName,
+  displayNameCiphertext: users.displayNameCiphertext,
   emailVerifiedAt: users.emailVerifiedAt,
   passwordHash: users.passwordHash,
 };
@@ -161,7 +170,7 @@ async function findOrCreateGoogleUser(input: {
     const [existing] = await tx
       .select(linkColumns)
       .from(users)
-      .where(eq(users.email, input.email))
+      .where(userEmailWhere(input.email))
       .for("update")
       .limit(1);
 
@@ -170,15 +179,16 @@ async function findOrCreateGoogleUser(input: {
       return { userId: linked.id, outcome: linked.firstLink ? "first-link" : "existing" };
     }
 
+    const userId = randomUUID();
     const [created] = await tx
       .insert(users)
       .values({
-        email: input.email,
-        displayName: input.displayName,
+        id: userId,
+        ...sealUserIdentity(userId, { email: input.email, displayName: input.displayName }),
         googleSub: input.subject,
         emailVerifiedAt: now,
       })
-      .onConflictDoNothing()
+      .onConflictDoNothing({ target: users.emailBlindIndex })
       .returning({ id: users.id });
     if (created) return { userId: created.id, outcome: "created" };
 
@@ -187,7 +197,7 @@ async function findOrCreateGoogleUser(input: {
     const [raced] = await tx
       .select(linkColumns)
       .from(users)
-      .where(eq(users.email, input.email))
+      .where(userEmailWhere(input.email))
       .for("update")
       .limit(1);
     if (!raced) throw new Error("Google account could not be linked");

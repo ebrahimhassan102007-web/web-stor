@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, emailVerificationCodes, users } from "@/lib/db";
+import { openUserIdentity, userEmailWhere } from "@/lib/security/user-pii";
 import type { Locale } from "@/lib/i18n/dictionary";
 import { createVerificationCode, hashVerificationCode, verifyVerificationCode } from "@/lib/security/auth-core";
 import { sendVerificationEmail } from "@/lib/security/email";
@@ -37,7 +38,10 @@ export async function issueEmailVerification(
       .select({
         id: users.id,
         email: users.email,
+        emailCiphertext: users.emailCiphertext,
+        emailBlindIndex: users.emailBlindIndex,
         displayName: users.displayName,
+        displayNameCiphertext: users.displayNameCiphertext,
         emailVerifiedAt: users.emailVerifiedAt,
       })
       .from(users)
@@ -78,10 +82,13 @@ export async function issueEmailVerification(
       await tx.insert(emailVerificationCodes).values({ userId, ...values });
     }
 
+    // Open inside the transaction so a sealed row that cannot be authenticated
+    // aborts the send instead of mailing an empty or wrong address.
+    const identity = openUserIdentity(user);
     return {
       status: "reserved" as const,
-      email: user.email,
-      displayName: user.displayName,
+      email: identity.email,
+      displayName: identity.displayName,
     };
   });
 
@@ -129,7 +136,7 @@ export async function consumeEmailVerification(
     const [user] = await tx
       .select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt })
       .from(users)
-      .where(eq(users.email, email))
+      .where(userEmailWhere(email))
       .limit(1);
     if (!user || user.emailVerifiedAt) return { status: "invalid" };
 

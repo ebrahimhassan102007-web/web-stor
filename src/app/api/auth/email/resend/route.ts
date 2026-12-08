@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, isNull } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
 import { guardMutatingRequest } from "@/lib/security/request-guard";
@@ -8,6 +8,7 @@ import { readAuthJson } from "@/lib/security/auth-http";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { isEmailDeliveryConfigured } from "@/lib/security/email";
 import { issueEmailVerification } from "@/lib/security/email-verification";
+import { userEmailWhere } from "@/lib/security/user-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     const [pendingUser] = await db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.email, email), isNull(users.emailVerifiedAt)))
+      .where(and(userEmailWhere(email), isNull(users.emailVerifiedAt)))
       .limit(1);
 
     if (pendingUser) {

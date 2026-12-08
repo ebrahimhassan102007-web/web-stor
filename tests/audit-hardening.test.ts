@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openDisplayName, userEmailWhere } from "../src/lib/security/user-pii";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -213,7 +214,7 @@ test("an unverified row is re-claimed by the mailbox owner, and never inside the
     const [duringCooldown] = await database
       .select({ passwordHash: users.passwordHash })
       .from(users)
-      .where(eq(users.email, email));
+      .where(userEmailWhere(email));
     assert.equal(duringCooldown?.passwordHash, "scrypt$attacker");
 
     // Outside the cooldown the address is claimed: the password hash and the
@@ -227,11 +228,19 @@ test("an unverified row is re-claimed by the mailbox owner, and never inside the
     });
     assert.equal(reclaimed.status, "reclaimed");
     const [after] = await database
-      .select({ id: users.id, passwordHash: users.passwordHash, displayName: users.displayName })
+      .select({
+        id: users.id,
+        passwordHash: users.passwordHash,
+        displayName: users.displayName,
+        displayNameCiphertext: users.displayNameCiphertext,
+      })
       .from(users)
-      .where(eq(users.email, email));
+      .where(userEmailWhere(email));
     assert.equal(after?.passwordHash, "scrypt$victim");
-    assert.equal(after?.displayName, "Victim");
+    // The display name is sealed (S-27): the plaintext column is empty and the
+    // owner-visible value comes from the authenticated envelope.
+    assert.equal(after?.displayName, "");
+    assert.equal(openDisplayName(after!), "Victim");
     const codes = await database
       .select()
       .from(emailVerificationCodes)
@@ -283,7 +292,7 @@ test("a verified or Google-linked account is never rewritten by a registration",
     const [googleRow] = await database
       .select({ passwordHash: users.passwordHash })
       .from(users)
-      .where(eq(users.email, "google@example.com"));
+      .where(userEmailWhere("google@example.com"));
     assert.equal(googleRow?.passwordHash, null, "a Google-only account gains no password");
   } finally {
     await client.close();

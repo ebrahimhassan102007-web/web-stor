@@ -17,11 +17,26 @@
  * It is an operator tool, not part of a deployment.
  */
 import "dotenv/config";
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { resolveDatabaseUrl } from "../src/lib/db/config";
 
 type Endpoint = { label: string; host: string; port: number };
 type Candidate = Endpoint & { user: string; sni?: string };
+
+/**
+ * TLS for every probe. Certificate verification is always on. If a private CA
+ * is needed, point DATABASE_CA_FILE at its PEM file; the probe never accepts an
+ * unverified certificate. The servername is set when the endpoint needs one.
+ */
+function tlsOptions(servername?: string) {
+  const caFile = process.env.DATABASE_CA_FILE?.trim();
+  return {
+    rejectUnauthorized: true as const,
+    ...(caFile ? { ca: readFileSync(caFile, "utf8") } : {}),
+    ...(servername ? { servername } : {}),
+  };
+}
 
 /**
  * Supavisor routes on the full user name (`postgres.<project-ref>`) and on the
@@ -126,9 +141,7 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
     database: decodeURIComponent(connectionUrl.pathname.replace(/^\//, "")) || "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: candidate.sni
-      ? { rejectUnauthorized: false, servername: candidate.sni }
-      : { rejectUnauthorized: false },
+    ssl: tlsOptions(candidate.sni),
   });
 
   try {
@@ -186,7 +199,7 @@ async function tenantCheck(ref: string, host: string, port: number) {
     database: "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: { rejectUnauthorized: false },
+    ssl: tlsOptions(),
   });
 
   try {

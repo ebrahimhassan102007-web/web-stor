@@ -122,6 +122,11 @@ export const cartItems = pgTable(
      * requires one (player id for top-ups, region code for gift cards).
      */
     inputValue: varchar("input_value", { length: 128 }),
+    /**
+     * Sealed delivery input (S-27). AAD binds the value to `cartId-productId`,
+     * the stable natural key of the line. Rows carry at most one of the two.
+     */
+    inputValueCiphertext: text("input_value_ciphertext"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -130,6 +135,7 @@ export const cartItems = pgTable(
     uniqueIndex("cart_items_cart_product_idx").on(t.cartId, t.productId),
     index("cart_items_cart_idx").on(t.cartId),
     check("cart_items_quantity_range", sql`${t.quantity} BETWEEN 1 AND 99`),
+    check("cart_items_input_sealed_exclusive", sql`${t.inputValue} IS NULL OR ${t.inputValueCiphertext} IS NULL`),
   ],
 );
 
@@ -163,6 +169,12 @@ export const orders = pgTable(
     city: varchar("city", { length: 128 }).notNull().default(""),
     postalCode: varchar("postal_code", { length: 32 }).notNull().default(""),
     country: varchar("country", { length: 128 }).notNull().default(""),
+    /**
+     * Sealed shipping/contact bundle (S-27): customer name, email and address
+     * as one authenticated JSON envelope. When set, the plaintext columns above
+     * are guaranteed empty by the `orders_shipping_sealed` check.
+     */
+    shippingCiphertext: text("shipping_ciphertext"),
     /** Totals snapshotted at purchase time, in integer cents. */
     subtotalCents: integer("subtotal_cents").notNull(),
     shippingCents: integer("shipping_cents").notNull().default(0),
@@ -183,6 +195,10 @@ export const orders = pgTable(
     ),
     check("orders_totals_nonnegative", sql`${t.totalCents} >= 0 AND ${t.subtotalCents} >= 0 AND ${t.discountCents} >= 0`),
     check("orders_discount_within_subtotal", sql`${t.discountCents} <= ${t.subtotalCents}`),
+    check(
+      "orders_shipping_sealed",
+      sql`${t.shippingCiphertext} IS NULL OR (${t.customerName} = '' AND ${t.email} = '' AND ${t.addressLine1} = '' AND ${t.addressLine2} = '' AND ${t.city} = '' AND ${t.postalCode} = '' AND ${t.country} = '')`,
+    ),
   ],
 );
 
@@ -212,11 +228,18 @@ export const orderItems = pgTable(
      */
     deliveryInfo: varchar("delivery_info", { length: 256 }),
     fulfillmentTarget: jsonb("fulfillment_target").$type<{ type: string; value: string } | null>(),
+    /** Sealed copies of the two fields above (S-27), bound to `orderId-productId`. */
+    deliveryInfoCiphertext: text("delivery_info_ciphertext"),
+    fulfillmentTargetCiphertext: text("fulfillment_target_ciphertext"),
   },
   (t) => [
     index("order_items_order_idx").on(t.orderId),
     check("order_items_quantity_range", sql`${t.quantity} BETWEEN 1 AND 99`),
     check("order_items_price_positive", sql`${t.unitPriceCents} > 0`),
+    check(
+      "order_items_fulfilment_sealed_exclusive",
+      sql`(${t.deliveryInfo} IS NULL OR ${t.deliveryInfoCiphertext} IS NULL) AND (${t.fulfillmentTarget} IS NULL OR ${t.fulfillmentTargetCiphertext} IS NULL)`,
+    ),
     check("order_items_fulfillment_target_shape", sql`${t.fulfillmentTarget} IS NULL OR (jsonb_typeof(${t.fulfillmentTarget}) = 'object' AND ${t.fulfillmentTarget} ->> 'type' IN ('player-id','region','activation-email') AND jsonb_typeof(${t.fulfillmentTarget} -> 'value') = 'string' AND length(btrim(${t.fulfillmentTarget} ->> 'value')) > 0)`),
   ],
 );
@@ -378,8 +401,19 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    email: varchar("email", { length: 254 }).notNull(),
+    /**
+     * Legacy plaintext email (pre-S-27). Sealed rows keep this NULL and store
+     * the address in `emailCiphertext`. Read through `openUserIdentity`.
+     */
+    email: varchar("email", { length: 254 }),
+    /** AES-256-GCM envelope of the canonical email (S-27). */
+    emailCiphertext: text("email_ciphertext"),
+    /** HMAC-SHA256 blind index for exact-match login and recovery lookups (S-27). */
+    emailBlindIndex: varchar("email_blind_index", { length: 64 }),
+    /** Legacy plaintext display name. Sealed rows store '' here. */
     displayName: varchar("display_name", { length: 128 }).notNull(),
+    /** AES-256-GCM envelope of the display name (S-27). */
+    displayNameCiphertext: text("display_name_ciphertext"),
     passwordHash: varchar("password_hash", { length: 255 }),
     googleSub: varchar("google_sub", { length: 255 }),
     /** Authorization role (S-13). ADMIN_EMAIL remains a bootstrap fallback. */
@@ -394,8 +428,13 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex("users_email_idx").on(t.email),
+    uniqueIndex("users_email_blind_index_idx").on(t.emailBlindIndex),
     uniqueIndex("users_google_sub_idx").on(t.googleSub),
     check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    check("users_email_source_present", sql`${t.email} IS NOT NULL OR ${t.emailCiphertext} IS NOT NULL`),
+    check("users_email_sealed_exclusive", sql`${t.emailCiphertext} IS NULL OR ${t.email} IS NULL`),
+    check("users_blind_index_pair", sql`(${t.emailCiphertext} IS NULL) = (${t.emailBlindIndex} IS NULL)`),
+    check("users_display_name_sealed", sql`${t.displayNameCiphertext} IS NULL OR ${t.displayName} = ''`),
     // Superset of the previous rule: sellers are added, existing rows unchanged.
     check("users_role_known", sql`${t.role} IN ('customer','seller','admin')`),
   ],
@@ -501,6 +540,8 @@ export const accountSessions = pgTable(
       .defaultNow(),
     /** Truncated user-agent for the session list UI (not an identifier). */
     userAgent: varchar("user_agent", { length: 256 }).notNull().default(""),
+    /** Sealed user-agent (S-27). The plaintext column stays '' for sealed rows. */
+    userAgentCiphertext: text("user_agent_ciphertext"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -509,6 +550,10 @@ export const accountSessions = pgTable(
     uniqueIndex("account_sessions_token_hash_idx").on(t.tokenHash),
     index("account_sessions_user_idx").on(t.userId),
     index("account_sessions_expiry_idx").on(t.expiresAt),
+    check(
+      "account_sessions_user_agent_sealed_exclusive",
+      sql`${t.userAgent} = '' OR ${t.userAgentCiphertext} IS NULL`,
+    ),
   ],
 );
 
@@ -589,7 +634,10 @@ export const sellerProfiles = pgTable(
     storeName: varchar("store_name", { length: 120 }).notNull(),
     storeSlug: varchar("store_slug", { length: 140 }).notNull(),
     storeDescription: text("store_description").notNull().default(""),
+    /** Legacy plaintext contact fields. Sealed rows store '' here (S-27). */
     phone: varchar("phone", { length: 32 }).notNull(),
+    /** Sealed {phone, businessRegistration} bundle (S-27). */
+    contactCiphertext: text("contact_ciphertext"),
     /** ISO-3166 alpha-2, uppercase. */
     country: varchar("country", { length: 2 }).notNull(),
     businessType: varchar("business_type", { length: 32 }).notNull().default(""),
@@ -635,6 +683,10 @@ export const sellerProfiles = pgTable(
       .on(t.isPlatform)
       .where(sql`${t.isPlatform}`),
     index("seller_profiles_status_idx").on(t.status),
+    check(
+      "seller_profiles_contact_sealed",
+      sql`${t.contactCiphertext} IS NULL OR (${t.phone} = '' AND ${t.businessRegistration} = '')`,
+    ),
     check(
       "seller_profiles_status_known",
       sql`${t.status} IN ('pending','approved','rejected','suspended')`,
@@ -747,7 +799,10 @@ export const orderDisputes = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     reason: varchar("reason", { length: 32 }).notNull(),
+    /** Legacy plaintext buyer narrative. Sealed rows store '' here (S-27). */
     details: varchar("details", { length: 1000 }).notNull().default(""),
+    /** AES-256-GCM envelope of the buyer's narrative (S-27). */
+    detailsCiphertext: text("details_ciphertext"),
     /** open | refunded | rejected */
     status: varchar("status", { length: 16 }).notNull().default("open"),
     resolutionNote: varchar("resolution_note", { length: 512 })
@@ -762,6 +817,10 @@ export const orderDisputes = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      "order_disputes_details_sealed",
+      sql`${t.detailsCiphertext} IS NULL OR ${t.details} = ''`,
+    ),
     uniqueIndex("order_disputes_open_order_idx")
       .on(t.orderId)
       .where(sql`${t.status} = 'open'`),

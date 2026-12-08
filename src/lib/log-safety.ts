@@ -24,3 +24,17 @@ export function safeErrorForLog(err: unknown): LogSafeError {
   }
   return { name: typeof err };
 }
+
+/**
+ * Redact personal and sealed data from free text before it reaches a log line
+ * (S-27). Matches email addresses, sealed `ef1:` envelopes, and long hex or
+ * base64url runs that look like key material. Use it when a message must
+ * include a caller-supplied string at all; prefer logging constant labels.
+ */
+export function redactSensitive(text: string): string {
+  return text
+    .replace(/ef1:[A-Za-z0-9._-]{1,64}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]+:[A-Za-z0-9_-]{22}/g, "[sealed]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]")
+    .replace(/\b[a-fA-F0-9]{48,}\b/g, "[hex]")
+    .replace(/\b[A-Za-z0-9_-]{43,}\b/g, "[token]");
+}

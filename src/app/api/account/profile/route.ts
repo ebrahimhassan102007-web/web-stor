@@ -7,6 +7,7 @@ import { guardMutatingRequest } from "@/lib/security/request-guard";
 import { profileUpdateSchema } from "@/lib/security/auth-validation";
 import { readAuthJson } from "@/lib/security/auth-http";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
+import { sealDisplayName } from "@/lib/security/user-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -54,12 +55,12 @@ export async function PATCH(request: NextRequest) {
 
     const [updated] = await db
       .update(users)
-      .set({ displayName: parsed.data.displayName, updatedAt: new Date() })
+      .set({ ...sealDisplayName(user.id, parsed.data.displayName), updatedAt: new Date() })
       .where(eq(users.id, user.id))
-      .returning({ displayName: users.displayName });
+      .returning({ id: users.id });
     if (!updated) return jsonError("AUTH_REQUIRED", 401);
 
-    return jsonOk({ displayName: updated.displayName });
+    return jsonOk({ displayName: parsed.data.displayName });
   } catch {
     console.error("[account:profile] update failed");
     return jsonError("AUTH_UNAVAILABLE", 503);
