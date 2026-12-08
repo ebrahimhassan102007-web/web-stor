@@ -53,7 +53,7 @@ test(
 
       const freshUrl = databaseUrl(target.connectionString, freshName);
       const fresh = await migratePostgres({ connectionString: freshUrl });
-      assert.equal(fresh.applied.length, 12);
+      assert.equal(fresh.applied.length, 13);
       const freshAgain = await migratePostgres({ connectionString: freshUrl });
       assert.equal(freshAgain.operations.every((operation) => operation.action === "unchanged"), true);
 
@@ -132,6 +132,7 @@ test(
         "0009_security_threat_shield",
         "0010_marketplace_sellers_disputes_and_vault_v2",
         "0011_rls_and_privilege_hardening",
+        "0012_field_level_encryption",
       ]);
 
       const upgradedClient = new Client({ connectionString: legacyUrl });
