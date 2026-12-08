@@ -43,8 +43,38 @@ export type SmokeDb = {
   listDepartmentSlugs: () => Promise<string[]>;
   /** Remove everything this run created and verify nothing remains. */
   cleanup: (userId: string | null, cartIds: readonly string[]) => Promise<CleanupResult>;
+  /**
+   * Row counts of the security tables a request can write without a user id
+   * (threat events and bans are keyed by IP or fingerprint; audit rows may have
+   * a null user). Read-only. Null when unreadable.
+   */
+  securityFootprint: () => Promise<SecurityFootprint | null>;
   close: () => Promise<void>;
 };
+
+export type SecurityFootprint = { threatEvents: number; bans: number; auditLog: number };
+
+/**
+ * The smoke run must not leave threat or ban rows behind. Those rows have no
+ * user_id, so cleanup cannot remove them, and they are real security records
+ * in any shared database, so the run must never delete them. A growing count
+ * fails the run instead. An unreadable count also fails: it cannot be proven
+ * clean.
+ */
+export function securityGrowthFailures(
+  before: SecurityFootprint | null,
+  after: SecurityFootprint | null,
+): string[] {
+  if (!before || !after) return ["security footprint unreadable: run cannot be shown clean"];
+  const failures: string[] = [];
+  const threatDelta = after.threatEvents - before.threatEvents;
+  const banDelta = after.bans - before.bans;
+  const auditDelta = after.auditLog - before.auditLog;
+  if (threatDelta > 0) failures.push(`security_threat_events gained ${threatDelta} row(s) during the smoke run`);
+  if (banDelta > 0) failures.push(`security_bans gained ${banDelta} row(s) during the smoke run`);
+  if (auditDelta > 0) failures.push(`security_audit_log gained ${auditDelta} row(s) during the smoke run`);
+  return failures;
+}
 
 export type PgClient = {
   connect: () => Promise<unknown>;
@@ -274,6 +304,21 @@ export async function getDbClient(
     async cleanup(userId, cartIds) {
       if (!userId) return { ok: true };
       return cleanupSmokeUser(client, userId, cartIds);
+    },
+
+    async securityFootprint() {
+      try {
+        const { rows } = await client.query(
+          `select (select count(*)::int from security_threat_events) as "threatEvents",
+                  (select count(*)::int from security_bans) as "bans",
+                  (select count(*)::int from security_audit_log) as "auditLog"`,
+        );
+        const row = rows[0];
+        if (!row) return null;
+        return { threatEvents: Number(row.threatEvents), bans: Number(row.bans), auditLog: Number(row.auditLog) };
+      } catch {
+        return null;
+      }
     },
 
     async close() {

@@ -3,6 +3,36 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { checkCheckoutPolicy, parseSmokeAllowlist, resolveSmokeDatabase } from "../scripts/smoke-database-guard";
+import { securityGrowthFailures } from "../scripts/smoke-db";
+
+const ZERO = { threatEvents: 0, bans: 0, auditLog: 0 };
+
+test("a clean run with unchanged security counts passes", () => {
+  const same = { threatEvents: 3, bans: 1, auditLog: 4 };
+  assert.deepEqual(securityGrowthFailures(same, { ...same }), []);
+});
+
+test("any new threat event, ban or audit row fails the run, reported by count only", () => {
+  const failures = securityGrowthFailures(ZERO, { threatEvents: 2, bans: 1, auditLog: 3 });
+  assert.equal(failures.length, 3);
+  assert.match(failures[0]!, /security_threat_events gained 2 row/);
+  assert.match(failures[1]!, /security_bans gained 1 row/);
+  assert.match(failures[2]!, /security_audit_log gained 3 row/);
+  // Counts only: no keys, identifiers or addresses appear in the message.
+  for (const message of failures) assert.doesNotMatch(message, /[0-9a-f]{8}-|\d+\.\d+\.\d+\.\d+|fingerprint|ip:/i);
+});
+
+test("an unreadable security footprint fails closed", () => {
+  assert.equal(securityGrowthFailures(null, ZERO).length, 1);
+  assert.equal(securityGrowthFailures(ZERO, null).length, 1);
+});
+
+test("a count that goes down is not reported as growth (the run never deletes these rows)", () => {
+  assert.deepEqual(
+    securityGrowthFailures({ threatEvents: 5, bans: 2, auditLog: 9 }, { threatEvents: 4, bans: 2, auditLog: 9 }),
+    [],
+  );
+});
 
 const GOOD_URL = "postgresql://smoke_user:not-a-real-secret@db.preview.example.test:5432/evora_preview_test";
 const GOOD_ENV = {
@@ -121,17 +151,31 @@ test("a successful resolution exposes only the database name, not the host", () 
   }
 });
 
-test("no script anywhere disables certificate verification for a database", () => {
+test("no script anywhere disables certificate verification", () => {
   // Regression guard: an unreferenced script once carried rejectUnauthorized:false
-  // against DATABASE_URL. Any future script that does the same must fail here.
+  // against DATABASE_URL, and the operator probe did the same. There are no
+  // exceptions: any script that turns verification off must fail here.
   const dir = path.join(process.cwd(), "scripts");
   const offenders = readdirSync(dir)
-    .filter((name) => /\.(ts|mts|mjs|js)$/.test(name))
-    .filter((name) => /rejectUnauthorized\s*:\s*false/.test(readFileSync(path.join(dir, name), "utf8")));
-  // Documented exception: an operator-only discovery tool that sends the
-  // configured credentials to several endpoints. Its TLS behaviour is an open
-  // item for the owner to decide, because changing it can break the probe itself.
-  const KNOWN_OPERATOR_EXCEPTIONS = ["discover-database-host.ts"];
-  assert.deepEqual(offenders.filter((name) => !KNOWN_OPERATOR_EXCEPTIONS.includes(name)), []);
-  assert.deepEqual(offenders, KNOWN_OPERATOR_EXCEPTIONS.filter((name) => offenders.includes(name)));
+    .filter((name) => /\.(ts|mts|mjs|js|cjs)$/.test(name))
+    .filter((name) => {
+      const source = readFileSync(path.join(dir, name), "utf8");
+      return (
+        /rejectUnauthorized["']?\s*:\s*false/.test(source) ||
+        /NODE_TLS_REJECT_UNAUTHORIZED\s*[=:]\s*["']?0/.test(source) ||
+        /sslmode\s*=\s*no-verify/i.test(source)
+      );
+    });
+  assert.deepEqual(offenders, []);
+});
+
+test("the operator discovery probe verifies certificates on every connection", () => {
+  const source = readFileSync(path.join(process.cwd(), "scripts", "discover-database-host.ts"), "utf8");
+  // Every TLS option object must set rejectUnauthorized: true. Two Pool
+  // constructions exist (probe and tenant check), so both must be present.
+  const trueCount = (source.match(/rejectUnauthorized:\s*true/g) ?? []).length;
+  assert.ok(trueCount >= 1, "tlsOptions must set rejectUnauthorized: true");
+  assert.equal(/rejectUnauthorized:\s*false/.test(source), false);
+  assert.match(source, /ssl: tlsOptions\(candidate\.sni\)/);
+  assert.match(source, /ssl: tlsOptions\(\)/);
 });

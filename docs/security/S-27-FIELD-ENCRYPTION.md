@@ -176,12 +176,25 @@ Preview therefore needs, in addition to the `FIELD_*` keys:
 - `SMOKE_DATABASE_ALLOWLIST` (names the approved target; value not recorded here)
 - `CHECKOUT_MODE=disabled`
 
-Verified locally on PostgreSQL 16.16 with TLS (`ssl=on`, self-signed CA): a trusted
-CA connects; without the CA the connection is refused. The full run returned
-`ok: true` with zero row-count change across users, carts, cart items, sessions,
-audit, threat events, orders, wallet, sellers and plaintext emails. Four refusal
-cases (checkout=demo, allowlist mismatch, production env, untrusted certificate)
-were refused before any write.
+The run also fails if `security_threat_events`, `security_bans` or
+`security_audit_log` gained rows during it. Those rows have no `user_id`, so
+cleanup cannot remove them, and they are real security records in any shared
+database. The run reports the change by count only and never deletes them.
+
+Verified locally on PostgreSQL 16.16 (disposable database `evora_smoke_test`):
+
+- TLS: with the local CA trusted, the guard's client connects over TLS. Without
+  it, the connection is refused with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`.
+- Runtime smoke (`npm run build`, postbuild, `CHECKOUT_MODE=disabled`): `ok: true`,
+  no failures, cleanup `removed`, security rows `unchanged`. Row counts across 20
+  tables were identical before and after the run (users, carts, cart items,
+  sessions, two-factor and reset tokens, TOTP, audit, threat events, bans, orders,
+  order items, wallet, promo, disputes, sellers, products).
+- Refused before any write: `CHECKOUT_MODE=demo`, an allowlist mismatch,
+  `VERCEL_ENV=production`, and an untrusted certificate.
+- A deliberate negative run (origin not HTTPS, so the smoke's sign-in was rejected
+  as forgery) failed with `security rows: CHANGED`. The two rows it created were
+  removed from the local disposable database only.
 
 ## 7. Migration plan
 
@@ -237,6 +250,8 @@ See the final report for the actual command results. Files:
 - `tests/field-encryption-fulfilment-db.test.ts` — PGlite: migration 0013, cart input sealed on add and read by owner, AAD binding (no move between lines), checkout fulfilment sealing, tamper rejection, exclusivity CHECK, legacy backfill for cart/order/session, reseal rotation for composite keys, session user-agent binding.
 - `tests/field-encryption-db.test.ts` — PGlite: migration 0012, registration sealing, transplant rejection, legacy login upgrade, reclaim, checkout, disputes, seller contact, CHECK constraints, backfill dry run and idempotence, reseal rotation, reindex, concurrent sealing race.
 - `tests/s27-build-hardening.test.ts` — config, client isolation, built-output checks (skipped if no build).
+- `tests/smoke-database-guard.test.ts` — smoke connection rules, checkout policy, security-row growth check, and a scan that no script disables certificate verification (no exceptions).
+- `tests/smoke-db-cleanup.test.ts` — sealed smoke insert, cleanup isolation, RESTRICT rollback, order guard, malformed-id refusal (runs only against a disposable `_test` database).
 
 ## 9. Remaining risks
 
@@ -254,3 +269,7 @@ See the final report for the actual command results. Files:
   isolated database. Its `DATABASE_URL` is production-scoped and must not be reused.
 - The app pool connects without `ssl` options; TLS for the application depends on the
   connection string. Verify this per environment before enabling it in production.
+- `scripts/discover-database-host.ts` (operator tool) now verifies certificates on
+  every probe. For an endpoint with a private CA, set `DATABASE_CA_FILE` to that CA's
+  PEM file. It was not run against Supabase in this change, so its endpoint results
+  are unverified.

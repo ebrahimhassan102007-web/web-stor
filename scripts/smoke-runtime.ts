@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "../src/lib/security/auth-core";
-import { getDbClient, type SmokeDb } from "./smoke-db";
+import { getDbClient, securityGrowthFailures, type SecurityFootprint, type SmokeDb } from "./smoke-db";
 import { checkCheckoutPolicy } from "./smoke-database-guard";
 import { auditDepartmentLinks } from "./smoke-departments";
 import { auditPageLinksAndImages, auditResponsiveCss } from "./smoke-links-images";
@@ -156,6 +156,8 @@ async function main(): Promise<number> {
   }
   const db: SmokeDb = connected.db;
   let smokeUserId: string | null = null;
+  // Taken before any request, so the run can prove it left no threat/ban rows.
+  const securityBefore: SecurityFootprint | null = await db.securityFootprint();
 
   const server = spawn(
     process.execPath,
@@ -578,6 +580,11 @@ async function main(): Promise<number> {
     const cleaned = await db.cleanup(smokeUserId, [...seenCartIds]);
     if (!cleaned.ok) failures.push(cleaned.reason);
     results["cleanup"] = cleaned.ok ? "removed" : "FAILED";
+    // Counted after the server is stopped, so every request the run made is included.
+    const securityAfter: SecurityFootprint | null = await db.securityFootprint();
+    const securityFailures = securityGrowthFailures(securityBefore, securityAfter);
+    failures.push(...securityFailures);
+    results["security rows"] = securityFailures.length === 0 ? "unchanged" : "CHANGED";
     await db.close();
   }
 
