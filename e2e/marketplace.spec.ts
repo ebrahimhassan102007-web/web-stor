@@ -9,7 +9,7 @@ test.describe("Marketplace UX/UI Redesign — Responsive & Interactive Verificat
     }) => {
       await page.setViewportSize({ width, height: 844 });
 
-      for (const route of ["/", "/products", "/offers", "/cart", "/login"]) {
+      for (const route of ["/", "/products", "/offers", "/markets", "/markets/gaming", "/cart", "/login"]) {
         const res = await page.goto(route);
         expect(res?.status(), `status on ${route}`).toBeLessThan(400);
         const overflow = await page.evaluate(

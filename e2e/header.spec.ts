@@ -21,9 +21,14 @@ for (const vp of viewports) {
       const drawer = page.getByTestId("nav-drawer");
       await expect(drawer).toBeVisible();
 
-      // All 15 nav links visible (drawer scrolls internally if needed).
-      const links = drawer.locator("nav a");
-      await expect(links).toHaveCount(16); // 15 nav + drawer add-funds "+"
+      // The drawer has 16 grouped navigation destinations. Its wallet card adds
+      // one separate, intentional Add funds action inside the same <nav>.
+      const destinationLinks = drawer.locator("nav ul a");
+      await expect(destinationLinks).toHaveCount(16);
+      await expect(drawer.locator("nav a")).toHaveCount(17);
+      await expect(drawer.getByTestId("drawer-add-funds")).toHaveAccessibleName(
+        locale === "ar" ? "إضافة رصيد" : "Add funds",
+      );
 
       // Drawer is NOT clipped into the header strip: it spans viewport height.
       const box = await drawer.boundingBox();

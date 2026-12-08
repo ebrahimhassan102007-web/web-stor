@@ -69,6 +69,26 @@ test("S-28: validateEnv stays pure, so build-time skips cannot hide real errors"
   assert.deepEqual(buildPhase, runtime, "the phase must not change what is wrong");
 });
 
+test("read-only Vercel Preview can start with DATABASE_URL withheld", () => {
+  const errors = validateEnv({
+    NODE_ENV: "production",
+    VERCEL_ENV: "preview",
+    SESSION_SECRET: "s".repeat(32),
+    AUTH_SECRET: "a".repeat(32),
+    WALLET_TOPUP_WEBHOOK_SECRET: "w".repeat(32),
+    TOTP_ENCRYPTION_KEY: "a".repeat(64),
+    TOTP_ENCRYPTION_KEY_ID: "preview-key",
+    FULFILLMENT_ENCRYPTION_KEY: "b".repeat(64),
+    FULFILLMENT_ENCRYPTION_KEY_ID: "preview-fulfillment",
+    VAULT_MASTER_KEY: "c".repeat(64),
+    VAULT_MASTER_KEY_ID: "preview-vault",
+    APP_ORIGIN: "https://preview.example",
+    GOOGLE_CLIENT_ID: "configured-but-disabled-in-preview",
+  });
+  assert.deepEqual(errors, []);
+  assert.match(source("src/lib/env.ts"), /isProd && !isReadOnlyPreview && !env\.DATABASE_URL/);
+});
+
 test("S-28: no insecure fallback secret exists for production", () => {
   const env = source("src/lib/env.ts");
   // No default value may be substituted for a required secret.
@@ -129,12 +149,24 @@ test("S-28: the Node runtime is pinned to the major CI uses", () => {
 /* 3. A build never touches PostgreSQL                                 */
 /* ------------------------------------------------------------------ */
 
-test("S-28: statically prerendered routes import no database code", () => {
-  for (const route of ["src/app/sitemap.ts", "src/app/robots.ts", "src/app/manifest.ts"]) {
+test("S-28: build-time metadata stays DB-free and the public sitemap reads only at request time", () => {
+  for (const route of ["src/app/robots.ts", "src/app/manifest.ts"]) {
     const file = source(route);
     assert.doesNotMatch(file, /from "@\/lib\/db|from "\.\.\/lib\/db|from "\.\.\/\.\.\/lib\/db/, `${route} must stay DB-free`);
     assert.doesNotMatch(file, /from "@\/lib\/catalog"/, `${route} must not read the catalogue at build time`);
   }
+
+  const sitemap = source("src/app/sitemap.ts");
+  assert.match(sitemap, /export const dynamic = "force-dynamic"/);
+  assert.match(sitemap, /getPublicProductSlugs/);
+  const catalog = source("src/lib/catalog.ts");
+  const sitemapCatalogRead = catalog.slice(
+    catalog.indexOf("export async function getPublicProductSlugs"),
+    catalog.indexOf("export async function getCategoriesWithCounts"),
+  );
+  assert.match(sitemapCatalogRead, /\.select\(/);
+  assert.doesNotMatch(sitemapCatalogRead, /\.insert\(|\.update\(|\.delete\(|\.transaction\(/);
+
   // Data pages must stay dynamic so they are rendered per request, not at build.
   for (const route of ["src/app/page.tsx", "src/app/products/page.tsx", "src/app/offers/page.tsx"]) {
     assert.match(source(route), /export const dynamic = "force-dynamic"/, `${route} must stay force-dynamic`);

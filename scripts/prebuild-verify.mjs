@@ -25,6 +25,10 @@ const tsx = (script) =>
 // Diagnostics are informational: they report every endpoint's outcome and must
 // not hide the verdict that follows.
 if (process.env.DISCOVER_DATABASE_HOST === "1") {
+  if (process.env.VERCEL || process.env.VERCEL_ENV) {
+    console.error("prebuild: database endpoint discovery is disabled on Vercel deployments");
+    process.exit(1);
+  }
   tsx("scripts/discover-database-host.ts");
 }
 

@@ -4,6 +4,7 @@ import {
   auditPageLinksAndImages,
   auditResponsiveCss,
   extractImageUrls,
+  extractStylesheetHrefs,
 } from "../scripts/smoke-links-images";
 
 const APP_ORIGIN = "https://preview.example";
@@ -89,6 +90,22 @@ test("link/image audit ignores minified RSC/bootstrap scripts, styles, templates
   assert.equal(audit.anchorCount, 1);
   assert.equal(audit.imageCount, 0);
   assert.deepEqual(audit.internalPaths, ["/products"]);
+});
+
+test("stylesheet extraction collects every local CSS chunk regardless of attribute order", () => {
+  const html = `<html><head>
+    <link rel="stylesheet" href="/_next/static/chunks/base.css">
+    <link href="/_next/static/chunks/app.css?v=2" precedence="next" rel="stylesheet">
+    <link rel="preload" as="style" href="/_next/static/chunks/preloaded.css">
+    <link rel="stylesheet" href="https://cdn.example.invalid/external.css">
+    <link rel="stylesheet" href="//cdn.example.invalid/protocol-relative.css">
+    <link rel="stylesheet" href="/_next/static/chunks/base.css">
+  </head><body></body></html>`;
+
+  assert.deepEqual(extractStylesheetHrefs(html), [
+    "/_next/static/chunks/base.css",
+    "/_next/static/chunks/app.css?v=2",
+  ]);
 });
 
 test("extractImageUrls parses src and srcset descriptors", () => {

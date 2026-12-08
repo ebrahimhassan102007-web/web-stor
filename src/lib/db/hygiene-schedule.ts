@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { db } from "@/lib/db";
+import { isReadOnlyPreview } from "@/lib/security/preview-safety";
 import { HYGIENE_POLICY, runEphemeralHygiene, type HygieneReport } from "@/lib/db/hygiene";
 
 /**
@@ -8,7 +9,8 @@ import { HYGIENE_POLICY, runEphemeralHygiene, type HygieneReport } from "@/lib/d
  *
  * Runs at most once per `HYGIENE_POLICY.minIntervalMs` per process, never
  * concurrently, always **after** the response is sent (`after()`), and never
- * throws. `EPHEMERAL_HYGIENE=off` disables it entirely.
+ * throws. Preview deployments are always read-only and skip cleanup; setting
+ * `EPHEMERAL_HYGIENE=off` disables it elsewhere.
  */
 
 const globalForHygiene = globalThis as unknown as {
@@ -19,7 +21,7 @@ const globalForHygiene = globalThis as unknown as {
 export async function maybeRunEphemeralHygiene(
   now: Date = new Date(),
 ): Promise<HygieneReport | null> {
-  if (process.env.EPHEMERAL_HYGIENE === "off") return null;
+  if (isReadOnlyPreview() || process.env.EPHEMERAL_HYGIENE === "off") return null;
 
   const nowMs = now.getTime();
   const last = globalForHygiene.__evoraHygieneAt ?? 0;

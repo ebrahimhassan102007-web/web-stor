@@ -963,6 +963,325 @@ html[lang="en"] .tracking-luxe {
   transform: scale(1.05);
 }
 
+/* Eight local-first market hubs. Cards use local licensed WebP photography;
+   the category glyph is a small overlay and each market keeps its own palette. */
+.market-directory-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  padding: clamp(1.2rem, 3.5vw, 2.25rem);
+  background:
+    radial-gradient(36rem 18rem at 100% 0%, rgba(239, 68, 68, 0.13), transparent 72%),
+    radial-gradient(30rem 20rem at 0% 100%, rgba(245, 158, 11, 0.1), transparent 68%),
+    var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+
+.market-seller-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.85rem;
+  padding: 1rem 1.1rem;
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+
+.market-tile {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.85rem;
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+  text-decoration: none;
+}
+
+.market-tile-art {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  aspect-ratio: 8 / 5;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(13rem 8rem at 50% 20%, var(--market-glow, rgba(245, 158, 11, 0.22)), transparent 75%),
+    linear-gradient(140deg, var(--market-from, #1b2533), var(--market-to, #0f172a));
+}
+
+.market-tile-photo {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.market-tile-photo-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 9, 17, 0.12) 0%, rgba(5, 9, 17, 0.08) 38%, rgba(5, 9, 17, 0.48) 100%);
+}
+
+.market-tile:hover .market-tile-photo,
+.market-tile:focus-visible .market-tile-photo {
+  transform: scale(1.045);
+}
+
+.market-tile-icon {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0.8rem;
+  inset-block-end: 0.75rem;
+  display: grid;
+  width: 2.85rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 0.85rem;
+  background: rgba(8, 13, 24, 0.48);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font-size: 1.45rem;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  backdrop-filter: blur(8px);
+}
+
+.market-tile-kicker {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.8rem;
+  inset-inline-start: 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  background: rgba(8, 13, 24, 0.52);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 0.65rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.market-tile-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.85rem 0.95rem 0.95rem;
+}
+
+.market-tile-title {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 850;
+  line-height: 1.3;
+}
+
+.market-tile-description {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.market-tile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: auto;
+  padding-top: 0.8rem;
+  color: var(--accent-red);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.market-tile-link span {
+  transition: transform 180ms ease;
+}
+
+.market-tile:hover .market-tile-link span {
+  transform: translateX(-2px);
+}
+
+html[dir="rtl"] .market-tile:hover .market-tile-link span {
+  transform: translateX(2px);
+}
+
+.market-art--gaming {
+  --market-from: #14274a;
+  --market-to: #0e1426;
+  --market-accent: #5eead4;
+  --market-glow: rgba(45, 212, 191, 0.22);
+}
+
+.market-art--homes {
+  --market-from: #56402e;
+  --market-to: #201b19;
+  --market-accent: #f3c98b;
+  --market-glow: rgba(243, 201, 139, 0.24);
+}
+
+.market-art--tech {
+  --market-from: #163848;
+  --market-to: #101a2d;
+  --market-accent: #7dd3fc;
+  --market-glow: rgba(125, 211, 252, 0.23);
+}
+
+.market-art--furniture {
+  --market-from: #493b34;
+  --market-to: #1e1a1b;
+  --market-accent: #d8ad85;
+  --market-glow: rgba(216, 173, 133, 0.24);
+}
+
+.market-art--vehicles {
+  --market-from: #3a3940;
+  --market-to: #131922;
+  --market-accent: #cbd5e1;
+  --market-glow: rgba(203, 213, 225, 0.2);
+}
+
+.market-art--services {
+  --market-from: #27453d;
+  --market-to: #131d21;
+  --market-accent: #86efac;
+  --market-glow: rgba(134, 239, 172, 0.2);
+}
+
+.market-art--fashion {
+  --market-from: #4a2940;
+  --market-to: #211827;
+  --market-accent: #f9a8d4;
+  --market-glow: rgba(249, 168, 212, 0.2);
+}
+
+.market-art--digital {
+  --market-from: #343060;
+  --market-to: #18192e;
+  --market-accent: #c4b5fd;
+  --market-glow: rgba(196, 181, 253, 0.23);
+}
+
+.market-detail-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.5rem;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 1rem;
+  padding: clamp(1.25rem, 4vw, 2.6rem);
+  background:
+    radial-gradient(28rem 20rem at 90% 5%, var(--market-glow, rgba(245, 158, 11, 0.2)), transparent 72%),
+    linear-gradient(135deg, var(--market-from, #1b2533), var(--market-to, #0f172a));
+  box-shadow: var(--card-shadow);
+  color: #f8fafc;
+}
+
+.market-detail-hero::after {
+  position: absolute;
+  z-index: -1;
+  inset-inline-end: 4rem;
+  inset-block-end: -9rem;
+  width: 22rem;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--market-accent, #fbbf24) 25%, transparent);
+  border-radius: 50%;
+  content: "";
+}
+
+.market-detail-copy {
+  min-width: 0;
+}
+
+.market-detail-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--market-accent, #fbbf24) 45%, transparent);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  background: color-mix(in srgb, var(--market-accent, #fbbf24) 14%, transparent);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.market-detail-symbol {
+  display: grid;
+  width: clamp(5rem, 10vw, 8.5rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 1.5rem;
+  background: rgba(8, 13, 24, 0.34);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.24);
+  font-size: clamp(2.6rem, 5vw, 4.6rem);
+  backdrop-filter: blur(8px);
+}
+
+.market-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #fcd34d;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.market-back-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.market-filter-controls:disabled {
+  opacity: 0.7;
+}
+
+.market-filter-controls:disabled input,
+.market-filter-controls:disabled select {
+  cursor: not-allowed;
+}
+
+@media (max-width: 639px) {
+  .market-detail-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .market-detail-symbol {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-tile-photo,
+  .market-tile:hover .market-tile-photo,
+  .market-tile-icon,
+  .market-tile-link span,
+  .market-tile:hover .market-tile-icon,
+  .market-tile:hover .market-tile-link span {
+    transform: none;
+    transition: none;
+  }
+}
+
 @utility skeleton {
   position: relative;
   overflow: hidden;
@@ -1296,11 +1615,9 @@ html[lang="en"] .tracking-luxe {
   }
 }
 
-/* Horizontally swipeable track (mobile product rails, category rails).
-   The scroll container hides its scrollbar but keeps momentum + snapping; the
-   page itself never scrolls sideways because the negative margin only cancels
-   the container padding. Note: no display here — the caller switches between
-   flex (rail) and grid (desktop) itself. */
+/* Horizontally swipeable track for mobile product rails. The scroll container
+   hides its scrollbar but keeps momentum + snapping; the caller chooses flex
+   or grid behavior at the responsive breakpoint. */
 @utility rail-track {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1310,6 +1627,126 @@ html[lang="en"] .tracking-luxe {
 
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Homepage market shortcuts: a compact RTL-aware, touch-scrollable strip. */
+.market-mini-rail {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.25rem;
+}
+
+.market-mini-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.market-mini-rail__list {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.25rem 0.25rem 0.6rem;
+  list-style: none;
+}
+
+.market-mini-rail__item {
+  box-sizing: border-box;
+  flex: 0 0 clamp(5.625rem, 25vw, 7.1875rem);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.market-mini-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.8rem;
+  padding: 0.35rem;
+  background: var(--bg-card);
+  color: var(--foreground);
+  text-align: center;
+  text-decoration: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.market-mini-card:hover,
+.market-mini-card:focus-visible {
+  border-color: color-mix(in srgb, var(--accent-red) 48%, var(--border-subtle));
+  box-shadow: var(--card-shadow);
+}
+
+.market-mini-card:focus-visible {
+  outline: 2px solid var(--accent-red);
+  outline-offset: 2px;
+}
+
+.market-mini-card__thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background:
+    radial-gradient(13rem 8rem at 50% 20%, var(--market-glow, rgba(245, 158, 11, 0.22)), transparent 75%),
+    linear-gradient(140deg, var(--market-from, #1b2533), var(--market-to, #0f172a));
+}
+
+.market-mini-card__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.market-mini-card:hover .market-mini-card__photo,
+.market-mini-card:focus-visible .market-mini-card__photo {
+  transform: scale(1.045);
+}
+
+.market-mini-card__title {
+  display: block;
+  width: 100%;
+  min-height: 2.35rem;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .market-mini-rail {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-mini-card,
+  .market-mini-card:hover,
+  .market-mini-card__photo,
+  .market-mini-card:hover .market-mini-card__photo,
+  .market-mini-card:focus-visible .market-mini-card__photo {
+    transition: none;
+    transform: none;
   }
 }
 

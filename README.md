@@ -163,6 +163,10 @@ Google and SMTP are **not live until configured and tested**:
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` must come from a Google OAuth 2.0 Web application. Register `${APP_ORIGIN}/api/auth/google/callback` as an authorized redirect URI for each deployment origin. Without both values, Google sign-in returns an unavailable response rather than a simulated success.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` must form a complete real SMTP configuration. Set `SMTP_SECURE=true` for implicit TLS (normally port 465); port 587 normally uses STARTTLS. Without complete SMTP configuration, verification-dependent email registration/sign-in reports delivery as unavailable and never exposes a code.
 
+## SEO and localization
+
+Public canonical URLs, the live-catalogue sitemap, robots rules, safe JSON-LD, and the current locale-indexing limitation are documented in [`docs/SEO.md`](docs/SEO.md).
+
 ---
 
 **Payment disclaimer:** this is a demo storefront. No real payments are processed, production checkout is disabled, and demo orders are explicitly unpaid.

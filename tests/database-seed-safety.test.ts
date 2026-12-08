@@ -34,12 +34,14 @@ test("database configuration fails closed for missing and malformed URLs", () =>
     assert.throws(() => resolveDatabaseUrl(env), /DATABASE_URL|postgres/);
   }
 
-  for (const url of [
-    "postgres://user:pass@localhost:5432/evora_test",
-    "postgresql://user:pass@db.example.com/evora",
-  ]) {
-    assert.equal(resolveDatabaseUrl({ NODE_ENV: "production", DATABASE_URL: url }), url);
-  }
+  const local = "postgres://user:pass@localhost:5432/evora_test";
+  assert.equal(resolveDatabaseUrl({ NODE_ENV: "production", DATABASE_URL: local }), local);
+
+  const remote = resolveDatabaseUrl({
+    NODE_ENV: "production",
+    DATABASE_URL: "postgresql://user:pass@db.example.com/evora?sslmode=require",
+  });
+  assert.equal(new URL(remote).searchParams.get("sslmode"), "verify-full");
 });
 
 test("the shared catalog seed helper never rewrites or deletes existing rows", () => {

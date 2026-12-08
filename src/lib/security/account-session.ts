@@ -3,6 +3,7 @@ import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db, accountSessions, pendingTwoFactorChallenges, users } from "@/lib/db";
 import { isSessionLive } from "@/lib/security/account-session-policy";
+import { isReadOnlyPreview } from "@/lib/security/preview-safety";
 import {
   createOpaqueSessionToken,
   hashOpaqueToken,
@@ -84,10 +85,16 @@ export async function getCurrentAccountUser(): Promise<AccountUser | null> {
       now,
     )
   ) {
-    await db.delete(accountSessions).where(eq(accountSessions.id, row.sessionId));
+    // Preview is a read-only environment. Leave expired rows untouched there.
+    if (!isReadOnlyPreview()) {
+      await db.delete(accountSessions).where(eq(accountSessions.id, row.sessionId));
+    }
     return null;
   }
-  if (now.getTime() - row.sessionLastUsedAt.getTime() > LAST_USED_WRITE_THROTTLE_MS) {
+  if (
+    !isReadOnlyPreview() &&
+    now.getTime() - row.sessionLastUsedAt.getTime() > LAST_USED_WRITE_THROTTLE_MS
+  ) {
     await db
       .update(accountSessions)
       .set({ lastUsedAt: now })

@@ -57,6 +57,11 @@ export function Footer({ categories = [] }: { categories?: FooterCategory[] }) {
                   {t.mp.nav.deals}
                 </Link>
               </li>
+              <li>
+                <Link href="/markets" className="transition hover:text-primary hover:underline">
+                  {locale === "ar" ? "الأسواق الثمانية" : "All eight markets"}
+                </Link>
+              </li>
               {/* Real departments only: every entry comes from the catalogue. */}
               {categories.slice(0, 4).map((category) => (
                 <li key={category.slug}>

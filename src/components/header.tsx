@@ -211,6 +211,7 @@ export function Header({
   const rail = [
     { href: "/products", label: t.mp.nav.all, match: (p: string) => p === "/products" },
     { href: "/offers", label: t.mp.nav.deals, match: (p: string) => p.startsWith("/offers"), hot: true },
+    { href: "/markets", label: locale === "ar" ? "الأسواق" : "Markets", match: (p: string) => p.startsWith("/markets") },
     ...navCategories.slice(0, 6).map((category) => ({
       href: `/products?category=${category.slug}`,
       label: (locale === "ar" && category.nameAr ? category.nameAr : category.name) ?? category.slug,
@@ -223,11 +224,12 @@ export function Header({
     { href: "/support-bot", label: t.mp.nav.support, match: (p: string) => p.startsWith("/support-bot") },
   ] as const;
 
-  // Exact 15 drawer destinations (+ 1 drawer-add-funds link = 16 anchors in e2e/header.spec.ts).
+  // Sixteen navigation destinations, plus the separate drawer-add-funds action.
   const navItems = [
     { href: "/", label: t.nav.home, group: "shop" },
     { href: "/products", label: t.mp.nav.all, group: "shop" },
     { href: "/offers", label: t.mp.nav.deals, group: "shop" },
+    { href: "/markets", label: locale === "ar" ? "الأسواق" : "Markets", group: "shop" },
     ...navCategories.slice(0, 3).map((category) => ({
       href: `/products?category=${category.slug}`,
       label: (locale === "ar" && category.nameAr ? category.nameAr : category.name) ?? category.slug,

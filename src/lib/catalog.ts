@@ -298,6 +298,28 @@ export async function getCategories() {
   }
 }
 
+/**
+ * Public slugs for the sitemap only. This reads genuinely visible database
+ * rows; synthetic preview catalogue entries are intentionally not indexed.
+ */
+export async function getPublicProductSlugs(limit = 50_000): Promise<string[]> {
+  if (!Number.isInteger(limit) || limit <= 0 || !hasDatabase()) return [];
+  const safeLimit = Math.min(limit, 50_000);
+
+  try {
+    const rows = await db
+      .select({ slug: products.slug })
+      .from(products)
+      .where(PUBLIC_PRODUCT_VISIBILITY)
+      .orderBy(asc(products.slug))
+      .limit(safeLimit);
+    return rows.map((row) => row.slug);
+  } catch (error) {
+    if (isMissingDatabaseRelation(error)) return [];
+    throw error;
+  }
+}
+
 export async function getCategoriesWithCounts() {
   if (!hasDatabase()) return getPreviewCategoriesWithCounts();
 

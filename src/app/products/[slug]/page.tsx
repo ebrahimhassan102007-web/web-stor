@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -20,6 +21,13 @@ import {
 } from "@/components/ui/marketplace";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locDesc, locName } from "@/lib/i18n/dictionary";
+import {
+  absoluteSiteUrl,
+  buildBreadcrumbStructuredData,
+  buildProductStructuredData,
+  canonicalMetadata,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +48,7 @@ export async function generateMetadata({
   return {
     title: locName(found.product, locale),
     description: locDesc(found.product, locale),
+    ...canonicalMetadata(`/products/${encodeURIComponent(found.product.slug)}`),
   };
 }
 
@@ -67,6 +76,27 @@ export default async function ProductDetailPage({
   const hasRealReviews = Number(product.rating) > 0 && product.reviewCount > 0;
   const localizedCategory = isAr && categoryNameAr ? categoryNameAr : categoryName;
   const artwork = getProductArtworkPath(product.slug);
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const productUrl = absoluteSiteUrl(`/products/${encodeURIComponent(product.slug)}`);
+  const artworkUrl = artwork ? absoluteSiteUrl(artwork) : null;
+  const productStructuredData = buildProductStructuredData({
+    name: locName(product, locale),
+    description: locDesc(product, locale),
+    category: localizedCategory,
+    url: productUrl,
+    imageUrl: artworkUrl,
+  });
+  const breadcrumbStructuredData = productUrl
+    ? buildBreadcrumbStructuredData([
+        { name: t.nav.home, url: absoluteSiteUrl("/")! },
+        { name: t.nav.products, url: absoluteSiteUrl("/products")! },
+        {
+          name: localizedCategory,
+          url: absoluteSiteUrl(`/products?category=${encodeURIComponent(categorySlug)}`)!,
+        },
+        { name: locName(product, locale), url: productUrl },
+      ])
+    : null;
 
   const deliveryRequirementLabel =
     product.inputType === "player-id"
@@ -79,6 +109,24 @@ export default async function ProductDetailPage({
 
   return (
     <div className="shell py-3 sm:py-7 space-y-6 sm:space-y-10">
+      {nonce && (
+        <script
+          nonce={nonce}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(productStructuredData),
+          }}
+        />
+      )}
+      {nonce && breadcrumbStructuredData && (
+        <script
+          nonce={nonce}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(breadcrumbStructuredData),
+          }}
+        />
+      )}
       <TrackProductView
         item={{
           id: product.id,

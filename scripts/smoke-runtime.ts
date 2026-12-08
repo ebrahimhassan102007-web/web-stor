@@ -1,25 +1,26 @@
 /**
- * Runtime smoke test, executed against the *built* app inside the build
- * container — the same code, environment and credentials the deployment will
- * use, reached over real HTTP.
+ * Isolated write smoke for the already-built application.
  *
- * Why it exists: `READY` only proves artifacts were produced. Every storefront
- * page is dynamic, so a database that answers at build time but not at request
- * time still deploys green and then serves 500s. `deployment-verification`
- * proves the data path before the build; this proves the request path after it:
- * pages render, the catalogue query runs, a session can be created, a cart can
- * be written, and checkout answers deliberately instead of crashing.
- *
- * Opt-in (`SMOKE_DEPLOYMENT=1`), prints statuses and error codes only.
+ * This harness intentionally creates an account/session/cart and exercises
+ * checkout validation. It is never a postbuild hook: it requires an explicit
+ * WRITE_SMOKE_TEST=1 opt-in, CI=true, no Vercel environment, and a local
+ * TEST_DATABASE_URL ending in `_test` that exactly matches DATABASE_URL.
+ * The safety check runs before importing the PostgreSQL driver or starting the
+ * server. Production uses `production-read-smoke.ts` instead.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "../src/lib/security/auth-core";
 import { getDbClient } from "./smoke-db";
+import { resolveWriteSmokeDatabaseTarget } from "./smoke-safety";
 import { auditDepartmentLinks } from "./smoke-departments";
-import { auditPageLinksAndImages, auditResponsiveCss } from "./smoke-links-images";
+import {
+  auditPageLinksAndImages,
+  auditResponsiveCss,
+  extractStylesheetHrefs,
+} from "./smoke-links-images";
 
 const require = createRequire(import.meta.url);
 
@@ -29,6 +30,13 @@ const ORIGIN = process.env.APP_ORIGIN ?? BASE;
 
 /** Minimal cookie jar: the app sets session, cart and CSRF cookies. */
 const jar = new Map<string, string>();
+const CART_COOKIE_NAME = "evora_cart";
+
+function smokeCartId(): string | undefined {
+  const raw = jar.get(CART_COOKIE_NAME);
+  const id = raw?.split(".", 1)[0];
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : undefined;
+}
 
 function rememberCookies(response: Response) {
   const raw = response.headers.getSetCookie?.() ?? [];
@@ -116,9 +124,15 @@ async function waitForServer(): Promise<boolean> {
 }
 
 async function main(): Promise<number> {
-  if (process.env.SMOKE_DEPLOYMENT !== "1") {
-    console.log("runtime-smoke skipped (set SMOKE_DEPLOYMENT=1 to run it)");
-    return 0;
+  // The previous deployment flag is intentionally not accepted here: it is
+  // configured in Vercel. Only the explicit CI-only gate may reach a DB or HTTP.
+  let target: ReturnType<typeof resolveWriteSmokeDatabaseTarget>;
+  try {
+    target = resolveWriteSmokeDatabaseTarget();
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "UnsafeSmokeEnvironment";
+    console.error(`runtime-smoke refused (${name})`);
+    return 1;
   }
 
   const startedAt = Date.now();
@@ -133,10 +147,37 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const server = spawn(
+  const serverEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: "production",
+    DATABASE_URL: target.connectionString,
+  };
+  for (const name of [
+    "TEST_DATABASE_URL",
+    "DRIZZLE_KIT_DATABASE_URL",
+    "DIRECT_URL",
+    "POSTGRES_URL",
+    "POSTGRES_PRISMA_URL",
+    "POSTGRES_URL_NON_POOLING",
+    "PGHOST",
+    "PGHOSTADDR",
+    "PGPORT",
+    "PGDATABASE",
+    "PGUSER",
+    "PGPASSWORD",
+    "PGSSLMODE",
+    "PGSERVICE",
+    "PGSERVICEFILE",
+    "SMOKE_DEPLOYMENT",
+    "WRITE_SMOKE_TEST",
+  ]) {
+    delete serverEnv[name];
+  }
+
+  const server: ChildProcess = spawn(
     process.execPath,
     [require.resolve("next/dist/bin/next"), "start", "-p", String(PORT)],
-    { env: { ...process.env, NODE_ENV: "production" }, stdio: "ignore" },
+    { env: serverEnv, stdio: "ignore" },
   );
 
   try {
@@ -217,17 +258,22 @@ async function main(): Promise<number> {
     results["header chrome"] = headerChrome ? "ok" : "missing";
     if (!headerChrome) failures.push("header chrome did not render");
 
-    // Motion: the hero ships staged (not as one fading block) and the served
-    // stylesheet really contains the motion layer and its reduced-motion exit.
+    // Motion and responsive rules may live in different Next.js CSS chunks.
+    // Fetch every same-origin stylesheet before auditing the rendered result.
     const stagedHero = (home.match(/class="hero-step/g) ?? []).length;
-    const cssHref = home.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1];
-    const cssFile = cssHref ? await request(cssHref) : null;
-    const cssText = cssFile?.text ?? "";
+    const stylesheetPaths = extractStylesheetHrefs(home);
+    const stylesheets = await Promise.all(stylesheetPaths.map((path) => request(path)));
+    const cssText = stylesheets.map((stylesheet) => stylesheet.text).join("\n");
+    const failedStylesheets = stylesheets.filter((stylesheet) => stylesheet.status !== 200).length;
+    results["stylesheets"] = `${stylesheets.length} file(s) / ${failedStylesheets} failed`;
+    if (stylesheets.length === 0) failures.push("homepage rendered no local stylesheets");
+    if (failedStylesheets > 0) failures.push(`${failedStylesheets} stylesheet request(s) failed`);
+
     const motionCss =
       cssText.includes("evora-hero-in") && /prefers-reduced-motion:\s*reduce/.test(cssText);
     results["motion"] = `${stagedHero} staged steps / css:${motionCss ? "ok" : "missing"}`;
     if (stagedHero < 5) failures.push(`hero staged only ${stagedHero} elements`);
-    if (!motionCss) failures.push("motion layer is missing from the served stylesheet");
+    if (!motionCss) failures.push("motion layer is missing from the served stylesheets");
 
     // Branding: the storefront ships as E-Vora and nothing else — no foreign
     // platform name, and no trace of the name the project used to carry. The
@@ -544,12 +590,19 @@ async function main(): Promise<number> {
       const deliberate = checkout.status < 500 || code === "CHECKOUT_DISABLED";
       if (!deliberate) failures.push(`checkout -> ${checkout.status} (${code})`);
     }
-  } catch {
-    /* failures are already recorded */
+  } catch (error) {
+    const rawName = error instanceof Error ? error.name : "UnknownError";
+    const safeName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(rawName)
+      ? rawName
+      : "UnknownError";
+    failures.push(`smoke run aborted (${safeName})`);
   } finally {
     server.kill("SIGKILL");
-    await db.cleanup(smokeEmail);
-    await db.close();
+    try {
+      await db.cleanup(smokeEmail, smokeCartId());
+    } finally {
+      await db.close();
+    }
   }
 
   const report = { ok: failures.length === 0, results, failures, ms: Date.now() - startedAt };

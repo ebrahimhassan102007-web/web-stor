@@ -127,8 +127,8 @@ async function probe(candidate: Candidate, connectionUrl: URL) {
     max: 1,
     connectionTimeoutMillis: 8000,
     ssl: candidate.sni
-      ? { rejectUnauthorized: false, servername: candidate.sni }
-      : { rejectUnauthorized: false },
+      ? { rejectUnauthorized: true, servername: candidate.sni }
+      : { rejectUnauthorized: true },
   });
 
   try {
@@ -186,7 +186,7 @@ async function tenantCheck(ref: string, host: string, port: number) {
     database: "postgres",
     max: 1,
     connectionTimeoutMillis: 8000,
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: true },
   });
 
   try {

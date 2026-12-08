@@ -18,11 +18,13 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "test:preview-runtime": "node --import tsx scripts/preview-runtime-smoke.ts",
+    "test:write-smoke": "node --conditions=react-server --import tsx scripts/smoke-runtime.ts",
     "discover:database": "node --conditions=react-server --import tsx scripts/discover-database-host.ts",
     "verify:deployment": "node --conditions=react-server --import tsx scripts/verify-deployment.ts",
     "scan:headers": "node scripts/scan-headers.mjs",
     "ops": "tsx scripts/owner-ops.ts",
-    "postbuild": "node --conditions=react-server --import tsx scripts/smoke-runtime.ts"
+    "postbuild": "node --conditions=react-server --import tsx scripts/production-read-smoke.ts"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.0",
@@ -54,5 +56,12 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@esbuild-kit/esm-loader": {
+      "@esbuild-kit/core-utils": {
+        "esbuild": "0.25.12"
+      }
+    }
   }
 }

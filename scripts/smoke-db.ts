@@ -8,6 +8,7 @@
  */
 import { SEED_CATEGORIES } from "../src/lib/db/seed-data";
 import { isDepartmentSlug } from "./smoke-departments";
+import { resolveWriteSmokeDatabaseTarget } from "./smoke-safety";
 
 const FALLBACK_DEPARTMENT_SLUGS = SEED_CATEGORIES.map((category) => category.slug);
 
@@ -23,8 +24,8 @@ export type SmokeDb = {
    * is empty. Returns [] when unreadable so the caller fails closed.
    */
   listDepartmentSlugs: () => Promise<string[]>;
-  /** Remove everything the smoke run created. Never throws. */
-  cleanup: (email: string) => Promise<void>;
+  /** Remove only the user/session and the anonymous cart created by this run. */
+  cleanup: (email: string, cartId?: string) => Promise<void>;
   close: () => Promise<void>;
 };
 
@@ -35,7 +36,9 @@ type PgClient = {
 };
 
 export async function getDbClient(): Promise<SmokeDb | null> {
-  if (!process.env.DATABASE_URL) return null;
+  // Validate all gates before importing the driver or opening a socket. The
+  // writer is CI-only and must use the exact local disposable test database.
+  const target = resolveWriteSmokeDatabaseTarget();
 
   const pg = (await import("pg")) as unknown as {
     Client?: new (config: Record<string, unknown>) => PgClient;
@@ -45,13 +48,23 @@ export async function getDbClient(): Promise<SmokeDb | null> {
   if (!Client) return null;
 
   const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    connectionString: target.connectionString,
+    // The gate above rejects every non-loopback target. The CI Postgres service
+    // is local and has no TLS endpoint; remote Smoke connections are impossible.
+    ssl: false,
   });
 
   try {
     await client.connect();
-  } catch {
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error && typeof error.code === "string"
+        ? error.code
+        : "unknown";
+    const safeCode = /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown";
+    // Keep diagnostics useful in CI without printing a connection URL, host,
+    // username, password, server message or any other driver-supplied detail.
+    console.error(`write-smoke database connection failed (${safeCode})`);
     return null;
   }
 
@@ -126,20 +139,22 @@ export async function getDbClient(): Promise<SmokeDb | null> {
       }
     },
 
-    async cleanup(email) {
-      const steps = [
-        `delete from cart_items where cart_id in (select id from carts where user_id in (select id from users where email = $1))`,
-        `delete from carts where user_id in (select id from users where email = $1)`,
-        `delete from account_sessions where user_id in (select id from users where email = $1)`,
-        `delete from users where email = $1`,
-      ];
-      for (const step of steps) {
-        try {
-          await client.query(step, [email]);
-        } catch {
-          /* best effort: a leftover demo row must not fail the build */
-        }
+    async cleanup(email, cartId) {
+      const steps: Array<{ query: string; values: unknown[] }> = [];
+      if (cartId && /^[0-9a-f-]{36}$/i.test(cartId)) {
+        steps.push(
+          { query: "delete from cart_items where cart_id = $1::uuid", values: [cartId] },
+          { query: "delete from carts where id = $1::uuid", values: [cartId] },
+        );
       }
+      steps.push(
+        {
+          query: "delete from account_sessions where user_id in (select id from users where email = $1)",
+          values: [email],
+        },
+        { query: "delete from users where email = $1", values: [email] },
+      );
+      for (const step of steps) await client.query(step.query, step.values);
     },
 
     async close() {

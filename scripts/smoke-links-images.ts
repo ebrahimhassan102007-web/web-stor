@@ -104,6 +104,29 @@ export function stripNonMarkup(html: string): string {
     .replace(/<template\b[\s\S]*?<\/template>/gi, "");
 }
 
+/** Extract every same-origin stylesheet used by a rendered document. */
+export function extractStylesheetHrefs(html: string): string[] {
+  const hrefs = new Set<string>();
+  for (const match of stripNonMarkup(html).matchAll(/<link(?=[\s/>])[^>]*>/gi)) {
+    const attrs = readAttrs(match[0]);
+    const rel = attrs.rel?.toLowerCase().split(/\s+/) ?? [];
+    const rawHref = attrs.href?.trim();
+    if (!rel.includes("stylesheet") || !rawHref || !rawHref.startsWith("/") || rawHref.startsWith("//")) {
+      continue;
+    }
+
+    try {
+      const url = new URL(rawHref, "https://evora.invalid");
+      if (url.origin === "https://evora.invalid" && url.pathname.toLowerCase().endsWith(".css")) {
+        hrefs.add(`${url.pathname}${url.search}`);
+      }
+    } catch {
+      /* Ignore malformed stylesheet hrefs; the caller fails if none remain. */
+    }
+  }
+  return [...hrefs];
+}
+
 export function extractImageUrls(src: string | null, srcset: string | null): string[] {
   const urls: string[] = [];
   if (src && src.trim() !== "") urls.push(src.trim());

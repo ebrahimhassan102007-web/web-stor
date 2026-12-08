@@ -23,18 +23,19 @@ const DEPLOYMENT_HOST_VARIABLES = [
   "VERCEL_PROJECT_PRODUCTION_URL",
 ] as const;
 
-/** A configured origin, or null when it is not a bare https origin. */
+/** A configured HTTPS origin, or the exact local HTTP origin used by smoke tests. */
 export function normalizeOrigin(value: string | undefined): string | null {
   if (!value) return null;
   try {
     const parsed = new URL(value);
+    const localHttp = parsed.protocol === "http:" && parsed.hostname === "localhost";
     if (
       parsed.username ||
       parsed.password ||
       parsed.pathname !== "/" ||
       parsed.search ||
       parsed.hash ||
-      parsed.protocol !== "https:"
+      (parsed.protocol !== "https:" && !localHttp)
     ) {
       return null;
     }
