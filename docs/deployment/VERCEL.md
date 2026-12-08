@@ -43,6 +43,7 @@ configuration mistakes until release day.
 **Core**
 
 - `DATABASE_URL`
+- `DATABASE_CA_CERT` (PEM-encoded CA certificate required for all non-loopback PostgreSQL hosts; literal `\n` escapes are supported for single-line env inputs)
 - `APP_ORIGIN`
 - `SESSION_SECRET` (≥ 32 chars)
 - `AUTH_SECRET` (≥ 32 chars)

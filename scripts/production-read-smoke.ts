@@ -10,7 +10,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
-import { resolveDatabaseUrl } from "../src/lib/db/config";
+import { assertDatabaseConfigured } from "../src/lib/db/config";
 import { resolveCiSmokeDatabaseTarget } from "./smoke-safety";
 
 const require = createRequire(import.meta.url);
@@ -91,9 +91,9 @@ async function main(): Promise<number> {
   }
 
   try {
-    // Validate without opening a socket. The application will use the same
-    // normalized URL, which enforces verify-full TLS for all remote hosts.
-    resolveDatabaseUrl();
+    // Validate without opening a socket. The application uses the same strict
+    // TLS + required CA policy for all non-loopback PostgreSQL targets.
+    assertDatabaseConfigured();
     // A CI build is only permitted to smoke the disposable local *_test DB.
     // Vercel Production instead uses its configured application DB, read-only.
     if (!process.env.VERCEL_ENV && process.env.CI === "true") {

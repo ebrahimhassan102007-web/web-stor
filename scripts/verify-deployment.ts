@@ -88,8 +88,11 @@ function errorText(error: unknown, limit = 200): string {
   walk(error);
 
   const secret = process.env.DATABASE_URL ?? "";
+  const caSecret = process.env.DATABASE_CA_CERT ?? "";
   let text = [...new Set(parts)].join(" | ");
   if (secret) text = text.split(secret).join("<database-url>");
+  if (caSecret) text = text.split(caSecret).join("<database-ca>");
+  text = text.replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, "<pem-redacted>");
   text = text.replace(/[a-z]+:\/\/[^\s@]*@/gi, "<url>@");
   return text.slice(0, limit);
 }
@@ -100,6 +103,15 @@ function classify(error: unknown): string {
   const codes = errorCodes(error);
   const text = errorText(error);
 
+  if (/DATABASE_CA_CERT/i.test(text)) return "tls:missing-or-invalid-ca";
+  if (
+    /self-signed certificate|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID/i.test(
+      text,
+    ) ||
+    codes.some((code) => /CERT|TLS/i.test(code))
+  ) {
+    return "tls:certificate-verification";
+  }
   if (/tenant or user not found/i.test(text)) return "pooler:tenant-or-user-not-found";
   if (/password authentication failed|SASL|SCRAM/i.test(text)) return "pooler:authentication";
   if (/does not support SSL|SSL off|sslmode/i.test(text)) return "tls-disabled";

@@ -16,6 +16,7 @@ let currentCheck = "startup";
 
 const DATABASE_ENV_NAMES = [
   "DATABASE_URL",
+  "DATABASE_CA_CERT",
   "DRIZZLE_KIT_DATABASE_URL",
   "TEST_DATABASE_URL",
   "DIRECT_URL",
