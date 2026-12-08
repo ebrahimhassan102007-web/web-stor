@@ -18,7 +18,10 @@ concurrency:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/arena/db487329-web-stor'
+    # The branch restriction is enforced by the `evora-preview` environment's
+    # deployment-branch policy (custom branches: PR #50 branch only). This
+    # condition only refuses main and non-branch refs.
+    if: startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: evora-preview
     timeout-minutes: 15
