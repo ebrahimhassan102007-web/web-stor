@@ -11,7 +11,8 @@
  * No `server-only` marker and no database singleton: callers pass their
  * database/transaction, which keeps the BOLA behaviour testable on PGlite.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { sealSellerContact } from "@/lib/security/record-pii";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
@@ -110,15 +111,18 @@ export async function createSellerApplication(
     .limit(1);
   if (slugTaken) return { ok: false, error: "SLUG_TAKEN" };
 
+  const sellerId = randomUUID();
   const [created] = await database
     .insert(sellerProfiles)
     .values({
+      id: sellerId,
       userId: input.userId,
       isPlatform: false,
       storeName: input.application.storeName,
       storeSlug: slug,
       storeDescription: input.application.storeDescription ?? "",
-      phone: input.application.phone,
+      // Phone is sealed; the plaintext columns stay empty.
+      ...sealSellerContact(sellerId, { phone: input.application.phone, businessRegistration: "" }),
       country: input.application.country,
       status: "pending",
       termsAcceptedAt: now,
@@ -192,7 +196,7 @@ export async function updatePendingSellerApplication(
       storeName: input.application.storeName,
       storeSlug: slug,
       storeDescription: input.application.storeDescription ?? "",
-      phone: input.application.phone,
+      ...sealSellerContact(input.sellerId, { phone: input.application.phone, businessRegistration: "" }),
       country: input.application.country,
       termsAcceptedAt: now,
       termsVersion: SELLER_TERMS_VERSION,

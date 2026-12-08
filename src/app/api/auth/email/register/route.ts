@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
 import { guardMutatingRequest, rejectHoneypot } from "@/lib/security/request-guard";
@@ -17,6 +16,7 @@ import {
 } from "@/lib/marketplace/seller-validation";
 import { findStoreSlugOwner } from "@/lib/marketplace/seller-store";
 import { registerEmailAccount } from "@/lib/security/registration";
+import { userEmailWhere } from "@/lib/security/user-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
       const [existing] = await db
         .select({ id: users.id })
         .from(users)
-        .where(eq(users.email, email))
+        .where(userEmailWhere(email))
         .limit(1);
       if (!existing) return jsonError("AUTH_UNAVAILABLE", 503);
     }

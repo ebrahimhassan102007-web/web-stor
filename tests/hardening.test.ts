@@ -212,6 +212,11 @@ test("S-17: production env validation fails fast on weak/partial configuration",
     VAULT_MASTER_KEY: "ef".repeat(32),
     VAULT_MASTER_KEY_ID: "vault-key-1",
     VAULT_KEY_PEPPER: "12".repeat(32),
+    // S-27: personal-data encryption and blind-index keys are mandatory in production.
+    FIELD_ENCRYPTION_KEY: "34".repeat(32),
+    FIELD_ENCRYPTION_KEY_ID: "field-key-1",
+    FIELD_BLIND_INDEX_KEY: "56".repeat(32),
+    FIELD_BLIND_INDEX_KEY_ID: "blind-key-1",
     DATABASE_URL: "postgres://u:p@h/db",
   });
   assert.deepEqual(good, []);

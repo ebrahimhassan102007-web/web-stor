@@ -240,7 +240,7 @@ test("S-26: allocation re-binds the envelope to the buyer and a transplanted row
     const buyer = await seedUser(database, "buyer-alloc@example.test");
     const { order, item } = await seedPaidOrder(database, {
       userId: buyer.id,
-      email: buyer.email,
+      email: buyer.email!,
       productId: product.id,
       orderNumber: "EV-W5B-ALLOC1",
     });
@@ -286,7 +286,7 @@ test("S-26: allocation re-binds the envelope to the buyer and a transplanted row
     const otherBuyer = await seedUser(database, "buyer-other@example.test");
     const { item: otherItem } = await seedPaidOrder(database, {
       userId: otherBuyer.id,
-      email: otherBuyer.email,
+      email: otherBuyer.email!,
       productId: product.id,
       orderNumber: "EV-W5B-ALLOC2",
     });
@@ -316,7 +316,7 @@ test("S-26: shredding a revealed delivery erases the secret but keeps an immutab
     const buyer = await seedUser(database, "buyer-shred@example.test");
     const { order, item } = await seedPaidOrder(database, {
       userId: buyer.id,
-      email: buyer.email,
+      email: buyer.email!,
       productId: product.id,
       orderNumber: "EV-W5B-SHRED1",
     });
@@ -661,7 +661,7 @@ test("S-26: a buyer dispute freezes escrow, and an owner refund credits the wall
     const { product } = await seedProduct(database, "wave5b-dispute", seller.seller.id);
     const { order } = await seedPaidOrder(database, {
       userId: buyer.id,
-      email: buyer.email,
+      email: buyer.email!,
       productId: product.id,
       orderNumber: "EV-W5B-DISP1",
       totalCents: 5000,
@@ -792,7 +792,7 @@ test("S-26: rejecting a dispute releases the escrow without moving money", async
     const { product } = await seedProduct(database, "wave5b-reject", seller.seller.id);
     const { order } = await seedPaidOrder(database, {
       userId: buyer.id,
-      email: buyer.email,
+      email: buyer.email!,
       productId: product.id,
       orderNumber: "EV-W5B-DISP2",
       totalCents: 2000,

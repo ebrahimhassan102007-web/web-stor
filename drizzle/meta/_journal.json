@@ -85,6 +85,13 @@
       "when": 1795620003000,
       "tag": "0011_rls_and_privilege_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795620004000,
+      "tag": "0012_field_level_encryption",
+      "breakpoints": true
     }
   ]
 }

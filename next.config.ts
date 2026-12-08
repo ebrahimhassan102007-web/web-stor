@@ -21,11 +21,13 @@ const securityHeaders = [
     value:
       "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), interest-cohort=()",
   },
+  // HSTS without `preload` (S-27). Preload is a one-way browser-list commitment
+  // that also covers every subdomain; it stays off until each host is verified.
   ...(isProd
     ? [
         {
           key: "Strict-Transport-Security",
-          value: "max-age=63072000; includeSubDomains; preload",
+          value: "max-age=63072000; includeSubDomains",
         },
       ]
     : []),
@@ -33,6 +35,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // S-27 JavaScript hardening. Source maps are never published to the browser:
+  // production stack traces stay server-side, and the client bundle carries no
+  // `sourceMappingURL` comment or `.map` file. Error and warning output is kept
+  // for operations; every other console call is removed from production bundles.
+  productionBrowserSourceMaps: false,
+  compiler: isProd ? { removeConsole: { exclude: ["error", "warn"] } } : {},
   allowedDevOrigins: ["*.e2b.app", "127.0.0.1"],
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];

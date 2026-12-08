@@ -8,6 +8,7 @@ import {
   hashOpaqueToken,
   isOpaqueToken,
 } from "@/lib/security/auth-core";
+import { openUserIdentity } from "@/lib/security/user-pii";
 
 export const ACCOUNT_SESSION_COOKIE = "evora_account_session";
 
@@ -57,7 +58,9 @@ export async function getCurrentAccountUser(): Promise<AccountUser | null> {
     .select({
       id: users.id,
       email: users.email,
+      emailCiphertext: users.emailCiphertext,
       displayName: users.displayName,
+      displayNameCiphertext: users.displayNameCiphertext,
       emailVerifiedAt: users.emailVerifiedAt,
       googleSub: users.googleSub,
       passwordHash: users.passwordHash,
@@ -94,10 +97,13 @@ export async function getCurrentAccountUser(): Promise<AccountUser | null> {
       .where(eq(accountSessions.id, row.sessionId))
       .catch(() => {});
   }
+  // Decrypted only here, for the signed-in owner of this session. A sealed value
+  // that cannot be authenticated throws and surfaces as "unavailable".
+  const identity = openUserIdentity(row);
   return {
     id: row.id,
-    email: row.email,
-    displayName: row.displayName,
+    email: identity.email,
+    displayName: identity.displayName,
     emailVerifiedAt: row.emailVerifiedAt,
     googleLinked: Boolean(row.googleSub),
     passwordLoginEnabled: Boolean(row.passwordHash),

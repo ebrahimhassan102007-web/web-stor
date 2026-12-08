@@ -1,5 +1,4 @@
 import { after, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
 import { readAuthJson } from "@/lib/security/auth-http";
@@ -9,6 +8,7 @@ import { passwordResetRequestSchema } from "@/lib/security/auth-validation";
 import { enforceAuthRateLimit, isAuthSecretConfigured } from "@/lib/security/auth-rate-limit";
 import { issuePasswordReset } from "@/lib/security/password-reset";
 import { recordSecurityEvent } from "@/lib/security/audit-log";
+import { openDisplayName, userEmailWhere } from "@/lib/security/user-pii";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
@@ -22,10 +22,13 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return jsonError("INVALID_INPUT", 400);
   try {
     if (!(await enforceAuthRateLimit(request, "password-reset", parsed.data.email, { windowMs: 15 * 60_000, ipLimit: 20, combinedLimit: 5, emailLimit: 5 }))) return jsonError("RATE_LIMITED", 429);
-    const [user] = await db.select({ id: users.id, email: users.email, displayName: users.displayName, emailVerifiedAt: users.emailVerifiedAt }).from(users).where(eq(users.email, parsed.data.email)).limit(1);
+    const [user] = await db.select({ id: users.id, displayName: users.displayName, displayNameCiphertext: users.displayNameCiphertext, emailVerifiedAt: users.emailVerifiedAt }).from(users).where(userEmailWhere(parsed.data.email)).limit(1);
     if (user?.emailVerifiedAt) {
+      // The address the visitor typed is, by construction, the matched address.
+      const to = parsed.data.email;
+      const displayName = openDisplayName(user);
       after(async () => {
-        try { await issuePasswordReset(user.id, user.email, user.displayName, parsed.data.locale); await recordSecurityEvent("password_reset_issued", user.id); }
+        try { await issuePasswordReset(user.id, to, displayName, parsed.data.locale); await recordSecurityEvent("password_reset_issued", user.id); }
         catch { console.error("[auth:password-reset] delivery failed"); }
       });
     }

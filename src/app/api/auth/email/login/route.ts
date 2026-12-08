@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
 import { db, users } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/http";
 import { guardMutatingRequest, rejectHoneypot } from "@/lib/security/request-guard";
@@ -13,6 +12,8 @@ import { createAccountSession, sessionUserAgent } from "@/lib/security/account-s
 import { recordSecurityEvent } from "@/lib/security/audit-log";
 import { issueEmailVerification } from "@/lib/security/email-verification";
 import { isTwoFactorEnabled, startTwoFactorChallenge } from "@/lib/security/two-factor";
+import { userEmailWhere } from "@/lib/security/user-pii";
+import { upgradeLegacyUserIdentity } from "@/lib/security/user-identity-store";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +50,11 @@ export async function POST(request: NextRequest) {
         id: users.id,
         passwordHash: users.passwordHash,
         emailVerifiedAt: users.emailVerifiedAt,
+        emailBlindIndex: users.emailBlindIndex,
+        displayName: users.displayName,
       })
       .from(users)
-      .where(eq(users.email, email))
+      .where(userEmailWhere(email))
       .limit(1);
 
     // Verify against a fixed dummy hash for unknown and Google-only accounts
@@ -60,6 +63,12 @@ export async function POST(request: NextRequest) {
     if (!user || !user.passwordHash || !passwordMatches) {
       await recordSecurityEvent("login_failed", null);
       return jsonError("INVALID_CREDENTIALS", 401);
+    }
+
+    // The password just verified, so this is the owner. Seal a legacy row now.
+    // A failure here must never block the login itself.
+    if (user.emailBlindIndex === null) {
+      await upgradeLegacyUserIdentity({ id: user.id, email, displayName: user.displayName }).catch(() => false);
     }
 
     if (!user.emailVerifiedAt) {

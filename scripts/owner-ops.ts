@@ -48,6 +48,8 @@ import { normalizePromoCode } from "../src/lib/wallet-math";
 import { resolveOrderDisputeInTransaction } from "../src/lib/marketplace/disputes";
 import { rotateVaultKeys } from "../src/lib/security/vault-rotate";
 import { resolveVaultKeyMaterial, type VaultKeyMaterial } from "../src/lib/security/vault-crypto";
+import { userEmailWhere } from "../src/lib/security/user-pii";
+import { openDisputeDetails, openOrderShipping } from "../src/lib/security/record-pii";
 import { decryptAes256Gcm, encryptionKeyFromEnv, type AuthenticatedEnvelope } from "../src/lib/security/encryption";
 
 type Args = {
@@ -428,7 +430,7 @@ async function bans(db: OpsDb, args: Args): Promise<void> {
     const [user] = await db
       .select({ id: schema.users.id })
       .from(schema.users)
-      .where(eq(schema.users.email, email))
+      .where(userEmailWhere(email))
       .limit(1);
     if (!user) throw new Error("No such account.");
 
@@ -608,12 +610,14 @@ async function orders(db: OpsDb, args: Args): Promise<void> {
       .where(eq(schema.orders.orderNumber, orderNumber))
       .limit(1);
     if (!order) throw new Error("No such order.");
+    // Operator view of sealed buyer data. Printed to this terminal only.
+    const buyer = openOrderShipping(order);
 
     console.log(
       [
         `Order ${order.orderNumber}  status=${order.status}  total=${order.totalCents}c  discount=${order.discountCents}c`,
         `Created ${iso(order.createdAt)}`,
-        `Customer ${order.customerName} <${order.email}>`,
+        `Customer ${buyer.customerName} <${buyer.email}>`,
       ].join("\n"),
     );
     table(
@@ -913,6 +917,7 @@ async function disputes(db: OpsDb, args: Args): Promise<void> {
         status: schema.orderDisputes.status,
         reason: schema.orderDisputes.reason,
         details: schema.orderDisputes.details,
+        detailsCiphertext: schema.orderDisputes.detailsCiphertext,
         createdAt: schema.orderDisputes.createdAt,
         resolvedAt: schema.orderDisputes.resolvedAt,
       })
@@ -927,7 +932,7 @@ async function disputes(db: OpsDb, args: Args): Promise<void> {
         order: row.order,
         status: row.status,
         reason: row.reason,
-        details: row.details.slice(0, 60),
+        details: openDisputeDetails({ id: row.id, details: row.details, detailsCiphertext: row.detailsCiphertext }).slice(0, 60),
         created: iso(row.createdAt),
         resolved: iso(row.resolvedAt),
       })),

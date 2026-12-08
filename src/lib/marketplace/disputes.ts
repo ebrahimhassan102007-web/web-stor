@@ -16,8 +16,10 @@
  * `fulfillment-reveal.ts`, so the atomic resolution is proved against a real
  * PostgreSQL engine.
  */
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { sealDisputeDetails } from "@/lib/security/record-pii";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { orderDisputes, orderItems, orders, products, sellerProfiles, walletAccounts, walletLedger } from "../db/schema";
@@ -95,13 +97,16 @@ export async function createOrderDisputeInTransaction(
   if (existing) return { ok: false, error: "DISPUTE_ALREADY_OPEN" };
 
   const now = input.now ?? new Date();
+  const disputeId = randomUUID();
   const [created] = await tx
     .insert(orderDisputes)
     .values({
+      id: disputeId,
       orderId: order.id,
       userId: input.userId,
       reason: input.reason,
-      details: input.details ?? "",
+      // The buyer's narrative is sealed; the plaintext column stays empty.
+      ...sealDisputeDetails(disputeId, input.details ?? ""),
       status: "open",
       createdAt: now,
       updatedAt: now,

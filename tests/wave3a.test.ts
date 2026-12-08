@@ -118,7 +118,7 @@ test("fulfillment vault reveal is owner-only, decrypts on demand once, and store
     const [owner] = await database.insert(schema.users).values({ email: "vault-owner@example.invalid", displayName: "Owner" }).returning();
     const [otherUser] = await database.insert(schema.users).values({ email: "vault-other@example.invalid", displayName: "Other" }).returning();
     const [order] = await database.insert(schema.orders).values({
-      userId: owner.id, orderNumber: "EV-VAULTTEST01", status: "paid", customerName: "Owner", email: owner.email,
+      userId: owner.id, orderNumber: "EV-VAULTTEST01", status: "paid", customerName: "Owner", email: owner.email!,
       addressLine1: "", addressLine2: "", city: "", postalCode: "", country: "", subtotalCents: 100, shippingCents: 0, totalCents: 100,
     }).returning();
     const [item] = await database.insert(schema.orderItems).values({

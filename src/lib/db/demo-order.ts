@@ -3,12 +3,13 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { cartItems, carts, orderItems, orders, products, promoCodes, promoRedemptions, walletAccounts, walletLedger } from "./schema";
 import { calculatePromoDiscount, hasSufficientWalletBalance, isPromoWithinLimits, normalizePromoCode } from "../wallet-math";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DEMO_ORDER_STATUS, resolveCheckoutMode } from "../checkout-policy";
 import { calculateSubtotalCents } from "../money";
 import { newOrderNumber } from "../order-number";
 import { validateFulfillmentTarget } from "@/lib/validation";
 import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
+import { sealOrderShipping } from "@/lib/security/record-pii";
 
 export type DemoOrderInput = {
   cartId: string;
@@ -175,22 +176,28 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
       if (!wallet || !hasSufficientWalletBalance(wallet.balanceCents, totalCents)) return { status: "insufficient-funds" };
     }
 
+    // Chosen before the insert: the id is bound into the sealed buyer bundle.
+    const orderId = randomUUID();
     const [order] = await tx
       .insert(orders)
       .values({
+        id: orderId,
         orderNumber: newOrderNumber(),
         idempotencyKey: input.idempotencyKey,
         promoCodeId: promoId,
         discountCents,
         userId: input.userId ?? null,
         status: paymentMethod === "wallet" ? "paid" : DEMO_ORDER_STATUS,
-        customerName: input.shipping.customerName,
-        email: input.shipping.email,
-        addressLine1: input.shipping.addressLine1,
-        addressLine2: input.shipping.addressLine2 ?? "",
-        city: input.shipping.city,
-        postalCode: input.shipping.postalCode,
-        country: input.shipping.country,
+        // Buyer name, email and address are sealed; the plaintext columns stay empty.
+        ...sealOrderShipping(orderId, {
+          customerName: input.shipping.customerName,
+          email: input.shipping.email,
+          addressLine1: input.shipping.addressLine1,
+          addressLine2: input.shipping.addressLine2 ?? "",
+          city: input.shipping.city,
+          postalCode: input.shipping.postalCode,
+          country: input.shipping.country,
+        }),
         subtotalCents,
         shippingCents,
         totalCents,
