@@ -120,6 +120,12 @@ jobs:
           VAULT_MASTER_KEY_ID: ci-vault-key
           VAULT_KEY_PEPPER: "4444444444444444444444444444444444444444444444444444444444444444"
           WALLET_TOPUP_WEBHOOK_SECRET: ci-only-wallet-topup-webhook-secret-that-is-at-least-32-characters
+          # S-27: production boot fails closed without the personal-data keys.
+          # Clearly non-production CI values, distinct from each other.
+          FIELD_ENCRYPTION_KEY: "5555555555555555555555555555555555555555555555555555555555555555"
+          FIELD_ENCRYPTION_KEY_ID: ci-field-key
+          FIELD_BLIND_INDEX_KEY: "6666666666666666666666666666666666666666666666666666666666666666"
+          FIELD_BLIND_INDEX_KEY_ID: ci-blind-key
         run: |
           set +e
           npm run test:e2e > /tmp/evora-e2e.log 2>&1
