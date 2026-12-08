@@ -477,6 +477,36 @@ const MARKETPLACE_SELLERS_DISPUTES_VAULT_V2_REQUIREMENT: Requirement = {
   ],
 };
 
+/** S-27 sealed personal data (migration 0012). Drift detection for adopted schemas. */
+const FIELD_ENCRYPTION_REQUIREMENT: Requirement = {
+  columns: {
+    users: { email_ciphertext: "text", email_blind_index: "character varying", display_name_ciphertext: "text" },
+    orders: { shipping_ciphertext: "text" },
+    seller_profiles: { contact_ciphertext: "text" },
+    order_disputes: { details_ciphertext: "text" },
+  },
+  indexes: ["users_email_blind_index_idx"],
+  constraints: [
+    "users_email_source_present", "users_email_sealed_exclusive", "users_blind_index_pair",
+    "users_display_name_sealed", "orders_shipping_sealed", "seller_profiles_contact_sealed",
+    "order_disputes_details_sealed",
+  ],
+};
+
+/** S-27 sealed delivery input, fulfilment copies and session user agent (migration 0013). */
+const FULFILMENT_SESSION_ENCRYPTION_REQUIREMENT: Requirement = {
+  columns: {
+    cart_items: { input_value_ciphertext: "text" },
+    order_items: { delivery_info_ciphertext: "text", fulfillment_target_ciphertext: "text" },
+    account_sessions: { user_agent_ciphertext: "text" },
+  },
+  constraints: [
+    "cart_items_input_sealed_exclusive",
+    "order_items_fulfilment_sealed_exclusive",
+    "account_sessions_user_agent_sealed_exclusive",
+  ],
+};
+
 const REQUIREMENTS: Readonly<Record<string, Requirement>> = {
   "0000_init": BASELINE_REQUIREMENT,
   "0001_evora-digital": DIGITAL_REQUIREMENT,
@@ -489,6 +519,8 @@ const REQUIREMENTS: Readonly<Record<string, Requirement>> = {
   "0009_security_threat_shield": THREAT_SHIELD_REQUIREMENT,
   "0010_marketplace_sellers_disputes_and_vault_v2":
     MARKETPLACE_SELLERS_DISPUTES_VAULT_V2_REQUIREMENT,
+  "0012_field_level_encryption": FIELD_ENCRYPTION_REQUIREMENT,
+  "0013_fulfilment_and_session_encryption": FULFILMENT_SESSION_ENCRYPTION_REQUIREMENT,
   // `0011_rls_and_privilege_hardening` is deliberately absent. A requirement
   // exists to detect drift on an adopted schema; 0011 creates no table and its
   // only durable object is a guard trigger on `wallet_ledger`. Declaring it here

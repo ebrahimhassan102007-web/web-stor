@@ -377,11 +377,14 @@ test("S-27 backfill: dry run writes nothing, a real run seals every legacy row, 
       ["orders.legacy-seal", 1, 0],
       ["seller_profiles.legacy-seal", 1, 0],
       ["order_disputes.legacy-seal", 1, 0],
+      ["cart_items.input_value.legacy-seal", 0, 0],
+      ["order_items.fulfilment.legacy-seal", 0, 0],
+      ["account_sessions.user_agent.legacy-seal", 0, 0],
     ]);
     assert.ok((await dumpTable(client, "users")).includes("bf-one@example.test"), "dry run leaves plaintext in place");
 
     const run = await sealAllLegacyData(typed, { keyring: KEY_A, batchSize: 1 });
-    assert.deepEqual(run.map((report) => report.changed), [2, 1, 1, 1]);
+    assert.deepEqual(run.map((report) => report.changed), [2, 1, 1, 1, 0, 0, 0]);
 
     const everything = [
       await dumpTable(client, "users"),
@@ -400,7 +403,7 @@ test("S-27 backfill: dry run writes nothing, a real run seals every legacy row, 
 
     // Idempotent: the second pass finds nothing and writes nothing.
     const second = await sealAllLegacyData(typed, { keyring: KEY_A });
-    assert.deepEqual(second.map((report) => [report.pending, report.changed]), [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    assert.deepEqual(second.map((report) => [report.pending, report.changed]), [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]);
 
     // Lookups keep working for the converted legacy accounts.
     const found = await database.select({ id: users.id }).from(users).where(userEmailWhere("bf-one@example.test", KEY_A));

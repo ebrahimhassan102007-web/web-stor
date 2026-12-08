@@ -11,6 +11,7 @@ import { OrderDisputeForm, VaultShredButton } from "@/components/order-vault-act
 import { BreadcrumbNav, EmptyStateBox } from "@/components/ui/marketplace";
 import { DISPUTE_STATUS_COPY, type DisputeStatus } from "@/lib/marketplace/dispute-copy";
 import { formatCents } from "@/lib/money";
+import { openOrderItemFulfilment } from "@/lib/security/record-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,11 @@ export default async function OrdersPage({
       quantity: orderItems.quantity,
       unitPriceCents: orderItems.unitPriceCents,
       orderItemId: orderItems.id,
+      productId: orderItems.productId,
+      deliveryInfo: orderItems.deliveryInfo,
+      deliveryInfoCiphertext: orderItems.deliveryInfoCiphertext,
       fulfillmentTarget: orderItems.fulfillmentTarget,
+      fulfillmentTargetCiphertext: orderItems.fulfillmentTargetCiphertext,
     })
     .from(orders)
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
@@ -91,13 +96,21 @@ export default async function OrdersPage({
       };
       grouped.set(row.orderId, order);
     }
-    if (row.productName && row.orderItemId !== null) {
+    if (row.productName && row.orderItemId !== null && row.productId !== null) {
+      const fulfilment = openOrderItemFulfilment({
+        orderId: row.orderId,
+        productId: row.productId,
+        deliveryInfo: row.deliveryInfo,
+        deliveryInfoCiphertext: row.deliveryInfoCiphertext,
+        fulfillmentTarget: row.fulfillmentTarget,
+        fulfillmentTargetCiphertext: row.fulfillmentTargetCiphertext,
+      });
       order.items.push({
         id: row.orderItemId,
         name: ar && row.productNameAr ? row.productNameAr : row.productName,
         quantity: row.quantity ?? 0,
         unitPriceCents: row.unitPriceCents ?? 0,
-        target: row.fulfillmentTarget,
+        target: fulfilment.fulfillmentTarget,
         hasCode: false,
       });
     }

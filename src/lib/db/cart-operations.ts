@@ -3,6 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { cartItems, carts, products } from "./schema";
 import { validateFulfillmentTarget } from "@/lib/validation";
+import { sealCartInput } from "@/lib/security/record-pii";
 import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
 /** Per-line cap, mirrored by the validator and cart UI. */
@@ -61,13 +62,14 @@ export async function addToCartLine<TQueryResult extends PgQueryResultHKT>(
         cartId: input.cartId,
         productId: product.id,
         quantity: Math.min(input.quantity, product.stock, MAX_QTY_PER_LINE),
-        inputValue: target.value,
+        // Delivery input is sealed (S-27); the plaintext column stays NULL.
+        ...sealCartInput(input.cartId, product.id, target.value),
       })
       .onConflictDoUpdate({
         target: [cartItems.cartId, cartItems.productId],
         set: {
           quantity: quantityAfterConcurrentAdd(input.quantity, product.stock),
-          inputValue: target.value,
+          ...sealCartInput(input.cartId, product.id, target.value),
         },
       });
 

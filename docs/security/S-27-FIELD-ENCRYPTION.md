@@ -13,8 +13,9 @@ Plaintext personal data stored in the database:
 | `orders` | `customer_name`, `email`, `address_line1`, `address_line2`, `city`, `postal_code`, `country` | buyer and delivery address |
 | `seller_profiles` | `phone`, `business_registration` | seller contact |
 | `order_disputes` | `details` | buyer's free-text account |
-| `account_sessions` | `user_agent` | device string (low sensitivity) |
-| `cart_items` | `input_value` | fulfilment target (copied to order items) |
+| `account_sessions` | `user_agent` | device string (sealed; see §2) |
+| `cart_items` | `input_value` | delivery input, e.g. player ID or activation email |
+| `order_items` | `delivery_info`, `fulfillment_target` | fulfilment copies of the delivery input |
 
 Already hashed and kept hashed: passwords (scrypt), verification codes, reset
 tokens, TOTP recovery codes, session tokens.
@@ -37,16 +38,37 @@ the legacy column (`users_email_sealed_exclusive`, `orders_shipping_sealed`,
 `seller_profiles_contact_sealed`, `order_disputes_details_sealed`,
 `users_display_name_sealed`, `users_blind_index_pair`).
 
-**Still plaintext (documented residual gaps, not silently skipped):**
+### 2a. Migration 0013: fulfilment and session fields
 
-- `cart_items.input_value` is copied into `order_items.input_value` and
-  `delivery_info` by `src/lib/db/demo-order.ts` (lines ~230–231). Sealing it
-  requires changes in `src/lib/db/cart-operations.ts`, `src/lib/cart.ts`,
-  `src/lib/db/demo-order.ts`, and the order-item readers. It is the next item.
-- `account_sessions.user_agent` (`src/lib/security/account-session.ts`,
-  `two-factor.ts`). Low sensitivity; next item.
-- `users.email` is still selected as the legacy fallback for rows that have not
-  yet been upgraded. `openUserIdentity` uses the ciphertext whenever it exists.
+Migration `0013_fulfilment_and_session_encryption` adds sealed columns and
+exclusivity CHECKs for the remaining fields:
+
+| Table | Plaintext column (legacy) | Sealed column | AAD (table.column, row id) | Written by | Read by (owner only) |
+|---|---|---|---|---|---|
+| `cart_items` | `input_value` | `input_value_ciphertext` | `cart_items.input_value`, `cartId-productId` | `addToCartLine` (`cart-operations.ts`) | `getCart` (`lib/cart.ts`), checkout (`demo-order.ts`) |
+| `order_items` | `delivery_info` | `delivery_info_ciphertext` | `order_items.delivery_info`, `orderId-productId` | `recordDemoOrder` | account orders page |
+| `order_items` | `fulfillment_target` | `fulfillment_target_ciphertext` | `order_items.fulfillment_target`, `orderId-productId` | `recordDemoOrder` | account orders page |
+| `account_sessions` | `user_agent` | `user_agent_ciphertext` | `account_sessions.user_agent`, session id | `createAccountSession`, `verifyPendingTwoFactor` | `listAccountSessions` (session list) |
+
+Decision on `account_sessions.user_agent`: **sealed**. A user agent with its
+version and platform is device fingerprinting data, and it has no operational
+need to be queryable in plaintext. The session id is generated before the insert
+so it can be bound into the AAD.
+
+Composite keys: `cart_items` and `order_items` have no UUID primary key that
+AAD can use. The row id is `parentUuid-productId`. The `-` separator is used
+because the field-crypto row-id charset is `[A-Za-z0-9-]`, so the `:` form is
+not allowed. `lineRowId` in `record-pii.ts` is the only place that builds it.
+
+Passwords stay hashed (scrypt). They are never encrypted.
+
+### 2b. Remaining plaintext after 0013
+
+- `users.email` and `users.display_name` plaintext columns still exist as the
+  legacy fallback. `openUserIdentity` uses the ciphertext whenever it exists.
+  The fallback is removed only in the later drop migration.
+- Legacy rows created before 0013 keep plaintext until `encrypt:data --seal`
+  converts them. New rows are sealed on write and have empty plaintext columns.
 
 ## 3. Architecture
 
@@ -128,17 +150,36 @@ This was not changed on Vercel. No real secret was created, stored, or rotated.
 
 ## 7. Migration plan
 
-Migration `0012_field_level_encryption` is additive. Columns are added empty,
-and no row is rewritten, deleted, or re-encrypted by the migration.
+Migrations `0012_field_level_encryption` and `0013_fulfilment_and_session_encryption`
+are additive. Columns are added empty, and no row is rewritten, deleted, or
+re-encrypted by either migration.
+
+Journal timestamps (`when`):
+
+- `0012`: `1796739496000` = 2026-12-08 14:18:16 UTC, the commit time of `c71f28d`
+  (the first commit that recorded it). Earlier, it was a placeholder,
+  `1795620004000`. No shared database had applied it, so changing it was safe.
+  The repo convention is a real generation time in ms, increasing strictly.
+  The `0008`–`0011` values are hand-spaced +1000 ms and are not real times. They
+  are left as they are, because applied rows are matched by `when` and changing
+  them would break existing deployments.
+- `0013`: `1796741631461` = 2026-12-08 14:53:51 UTC, the generation time.
+
+Rollback notes: both migrations are additive, so rolling back the app code
+(which then writes plaintext) is safe. The sealed copies are then ignored, and
+the plaintext columns are NULL for new rows. Rows written during the sealed
+period would lose their data on a plaintext-only rollback, so take a backup
+before the seal step, not only before the migration.
 
 Steps (each on a **disposable** database only, until approved):
 
 1. Take a verified backup of the target database.
-2. Apply `0012` (`npm run db:migrate`). Confirm the 13-entry journal.
+2. Apply `0012` and `0013` (`npm run db:migrate`). Confirm the 14-entry journal.
 3. Set the `FIELD_*` variables in the target environment.
 4. Dry run: `npm run encrypt:data -- --seal --dry-run`. Review the counts.
-5. Seal: `npm run encrypt:data -- --seal --batch-size=500`. Re-run to confirm it
-   is a no-op. Production needs `ALLOW_PRODUCTION_MIGRATION=YES` and
+5. Seal: `npm run encrypt:data -- --seal --batch-size=500`. This covers users,
+   orders, seller profiles, disputes, cart input, order fulfilment and session
+   user agents. Re-run to confirm it is a no-op. Production needs `ALLOW_PRODUCTION_MIGRATION=YES` and
    `CONFIRM_PRODUCTION_BACKUP=YES`.
 6. Reindex: `npm run encrypt:data -- --reindex`.
 7. Verify: sample logins, a checkout, an order view, and a dispute view.
@@ -158,14 +199,17 @@ database.
 See the final report for the actual command results. Files:
 
 - `tests/field-encryption.test.ts` — crypto, tamper, rotation, keyring, blind index, JSON, identity, records, log redaction.
+- `tests/field-encryption-fulfilment-db.test.ts` — PGlite: migration 0013, cart input sealed on add and read by owner, AAD binding (no move between lines), checkout fulfilment sealing, tamper rejection, exclusivity CHECK, legacy backfill for cart/order/session, reseal rotation for composite keys, session user-agent binding.
 - `tests/field-encryption-db.test.ts` — PGlite: migration 0012, registration sealing, transplant rejection, legacy login upgrade, reclaim, checkout, disputes, seller contact, CHECK constraints, backfill dry run and idempotence, reseal rotation, reindex, concurrent sealing race.
 - `tests/s27-build-hardening.test.ts` — config, client isolation, built-output checks (skipped if no build).
 
 ## 9. Remaining risks
 
-- Cart `input_value` and order-item fulfilment target are still plaintext (see §2).
-- `account_sessions.user_agent` is still plaintext.
 - Legacy plaintext columns still exist until a later, separately approved drop.
+  Until then, the plaintext copies of pre-existing rows are readable by anyone
+  with database access.
+- Sealing is only as strong as key custody. Losing `FIELD_ENCRYPTION_KEY` makes
+  sealed data unrecoverable, and leaking it exposes everything sealed under it.
 - Operators must set the `FIELD_*` keys before deploy; the key must be backed up.
   Losing the encryption key makes sealed data unrecoverable.
 - Client JavaScript is inspectable (see §4).

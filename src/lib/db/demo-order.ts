@@ -9,7 +9,7 @@ import { calculateSubtotalCents } from "../money";
 import { newOrderNumber } from "../order-number";
 import { validateFulfillmentTarget } from "@/lib/validation";
 import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
-import { sealOrderShipping } from "@/lib/security/record-pii";
+import { openCartInput, sealOrderItemFulfilment, sealOrderShipping } from "@/lib/security/record-pii";
 
 export type DemoOrderInput = {
   cartId: string;
@@ -81,7 +81,12 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
     if (existing) return { status: "replayed", ...existing };
 
     const cartLines = await tx
-      .select({ productId: cartItems.productId, quantity: cartItems.quantity, inputValue: cartItems.inputValue })
+      .select({
+        productId: cartItems.productId,
+        quantity: cartItems.quantity,
+        inputValue: cartItems.inputValue,
+        inputValueCiphertext: cartItems.inputValueCiphertext,
+      })
       .from(cartItems)
       .where(eq(cartItems.cartId, input.cartId))
       .orderBy(asc(cartItems.productId))
@@ -123,7 +128,13 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
       if (cartLine.quantity > product.stock) {
         return { status: "insufficient-stock", productName: product.name };
       }
-      const target = validateFulfillmentTarget(product.inputType, cartLine.inputValue);
+      const deliveryInput = openCartInput({
+        cartId: input.cartId,
+        productId: cartLine.productId,
+        inputValue: cartLine.inputValue,
+        inputValueCiphertext: cartLine.inputValueCiphertext,
+      });
+      const target = validateFulfillmentTarget(product.inputType, deliveryInput);
       if (!target.ok) return { status: "invalid-target", productName: product.name };
       lines.push({
         productId: product.id,
@@ -227,8 +238,11 @@ export async function recordDemoOrder<TQueryResult extends PgQueryResultHKT>(
         unitPriceCents: line.priceCents,
         quantity: line.quantity,
         deliveryCode: "",
-        deliveryInfo: line.inputValue ? `${line.inputType}:${line.inputValue}` : null,
-        fulfillmentTarget: line.inputValue ? { type: line.inputType, value: line.inputValue } : null,
+        // Fulfilment copies are sealed (S-27) and bound to orderId-productId.
+        ...sealOrderItemFulfilment(order.id, line.productId, {
+          deliveryInfo: line.inputValue ? `${line.inputType}:${line.inputValue}` : null,
+          fulfillmentTarget: line.inputValue ? { type: line.inputType, value: line.inputValue } : null,
+        }),
       })),
     ).returning({ id: orderItems.id, quantity: orderItems.quantity });
     if (paymentMethod === "wallet") {

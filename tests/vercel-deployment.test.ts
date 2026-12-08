@@ -170,14 +170,14 @@ test("S-28: every migration in the journal ships with its SQL file", () => {
   const journal = JSON.parse(source("drizzle/meta/_journal.json")) as { entries: { tag: string }[] };
   assert.equal(
     journal.entries.length,
-    13,
-    "thirteen migrations are the current contract (0000 … 0012)",
+    14,
+    "fourteen migrations are the current contract (0000 … 0013)",
   );
   for (const entry of journal.entries) {
     assert.ok(existsSync(path.join(cwd, "drizzle", `${entry.tag}.sql`)), `missing drizzle/${entry.tag}.sql`);
   }
   assert.equal(journal.entries[0].tag, "0000_init");
-  assert.equal(journal.entries.at(-1)?.tag, "0012_field_level_encryption");
+  assert.equal(journal.entries.at(-1)?.tag, "0013_fulfilment_and_session_encryption");
 });
 
 /* ------------------------------------------------------------------ */

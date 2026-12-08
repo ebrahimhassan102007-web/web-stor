@@ -9,6 +9,8 @@ import {
   isOpaqueToken,
 } from "@/lib/security/auth-core";
 import { openUserIdentity } from "@/lib/security/user-pii";
+import { openSessionUserAgent, sealSessionUserAgent } from "@/lib/security/record-pii";
+import { randomUUID } from "node:crypto";
 
 export const ACCOUNT_SESSION_COOKIE = "evora_account_session";
 
@@ -157,11 +159,13 @@ export async function createAccountSession(
         lt(accountSessions.expiresAt, new Date()),
       ),
     );
+  const sessionId = randomUUID();
   await db.insert(accountSessions).values({
+    id: sessionId,
     userId,
     tokenHash: hashOpaqueToken(token),
     expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    userAgent: userAgent.slice(0, 256),
+    ...sealSessionUserAgent(sessionId, userAgent),
   });
 
   store.set(ACCOUNT_SESSION_COOKIE, token, cookieOptions(SESSION_TTL_SECONDS));
@@ -251,6 +255,7 @@ export async function listAccountSessions(
       lastUsedAt: accountSessions.lastUsedAt,
       expiresAt: accountSessions.expiresAt,
       userAgent: accountSessions.userAgent,
+      userAgentCiphertext: accountSessions.userAgentCiphertext,
     })
     .from(accountSessions)
     .where(
@@ -259,8 +264,9 @@ export async function listAccountSessions(
         gt(accountSessions.expiresAt, new Date()),
       ),
     );
-  return rows.map(({ tokenHash, ...rest }) => ({
+  return rows.map(({ tokenHash, userAgent, userAgentCiphertext, ...rest }) => ({
     ...rest,
+    userAgent: openSessionUserAgent({ id: rest.id, userAgent, userAgentCiphertext }),
     current: currentHash !== null && tokenHash === currentHash,
   }));
 }

@@ -133,3 +133,127 @@ export function openDisputeDetails(
     ? openField(row.detailsCiphertext, fieldContext("order_disputes", "details", row.id), keyring)
     : row.details;
 }
+
+/* ------------------------------------------------------------------ */
+/* Fulfilment target and session user-agent (S-27, migration 0013)     */
+/* ------------------------------------------------------------------ */
+
+export type FulfillmentTarget = { type: string; value: string };
+
+/**
+ * AAD row id for tables whose serial primary key is assigned by the database
+ * after the sealed value is computed, and which are upserted. The parent id and
+ * product id are stable and unique together, so a value cannot be moved to
+ * another line, and an upsert keeps the same binding. The `-` separator is
+ * unambiguous because the parent id is a fixed-length UUID.
+ */
+export function lineRowId(parentId: string, productId: number): string {
+  return `${parentId}-${productId}`;
+}
+
+/** Column values for a cart line whose delivery input is stored sealed. */
+export function sealCartInput(
+  cartId: string,
+  productId: number,
+  value: string | null,
+  keyring: FieldKeyring = currentFieldKeyring(),
+) {
+  return {
+    inputValue: null,
+    inputValueCiphertext: value
+      ? sealField(value, fieldContext("cart_items", "input_value", lineRowId(cartId, productId)), keyring)
+      : null,
+  } as const;
+}
+
+/** Delivery input for an authorised server-side use (the cart owner's own cart). */
+export function openCartInput(
+  row: { cartId: string; productId: number; inputValue: string | null; inputValueCiphertext: string | null },
+  keyring: FieldKeyring = currentFieldKeyring(),
+): string | null {
+  if (row.inputValueCiphertext) {
+    return openField(
+      row.inputValueCiphertext,
+      fieldContext("cart_items", "input_value", lineRowId(row.cartId, row.productId)),
+      keyring,
+    );
+  }
+  return row.inputValue;
+}
+
+function isFulfillmentTarget(value: unknown): value is FulfillmentTarget {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.type === "string" && typeof record.value === "string";
+}
+
+/** Column values for an order item whose fulfilment copies are stored sealed. */
+export function sealOrderItemFulfilment(
+  orderId: string,
+  productId: number,
+  fulfilment: { deliveryInfo: string | null; fulfillmentTarget: FulfillmentTarget | null },
+  keyring: FieldKeyring = currentFieldKeyring(),
+) {
+  const rowId = lineRowId(orderId, productId);
+  return {
+    deliveryInfo: null,
+    deliveryInfoCiphertext: fulfilment.deliveryInfo
+      ? sealField(fulfilment.deliveryInfo, fieldContext("order_items", "delivery_info", rowId), keyring)
+      : null,
+    fulfillmentTarget: null,
+    fulfillmentTargetCiphertext: fulfilment.fulfillmentTarget
+      ? sealJsonField(fulfilment.fulfillmentTarget, fieldContext("order_items", "fulfillment_target", rowId), keyring)
+      : null,
+  } as const;
+}
+
+/** Fulfilment copies for an authorised server-side use (the order owner). */
+export function openOrderItemFulfilment(
+  row: {
+    orderId: string;
+    productId: number;
+    deliveryInfo: string | null;
+    deliveryInfoCiphertext: string | null;
+    fulfillmentTarget: FulfillmentTarget | null;
+    fulfillmentTargetCiphertext: string | null;
+  },
+  keyring: FieldKeyring = currentFieldKeyring(),
+): { deliveryInfo: string | null; fulfillmentTarget: FulfillmentTarget | null } {
+  const rowId = lineRowId(row.orderId, row.productId);
+  const deliveryInfo = row.deliveryInfoCiphertext
+    ? openField(row.deliveryInfoCiphertext, fieldContext("order_items", "delivery_info", rowId), keyring)
+    : row.deliveryInfo;
+  const fulfillmentTarget = row.fulfillmentTargetCiphertext
+    ? openJsonField(
+        row.fulfillmentTargetCiphertext,
+        fieldContext("order_items", "fulfillment_target", rowId),
+        isFulfillmentTarget,
+        keyring,
+      )
+    : row.fulfillmentTarget;
+  return { deliveryInfo, fulfillmentTarget };
+}
+
+/**
+ * Column values for an account session whose user-agent is stored sealed. The
+ * session id is generated before the insert because it is bound into the AAD.
+ */
+export function sealSessionUserAgent(sessionId: string, userAgent: string, keyring: FieldKeyring = currentFieldKeyring()) {
+  const trimmed = userAgent.slice(0, 256);
+  return {
+    userAgent: "",
+    userAgentCiphertext: trimmed
+      ? sealField(trimmed, fieldContext("account_sessions", "user_agent", sessionId), keyring)
+      : null,
+  } as const;
+}
+
+/** User-agent for the session list shown to its owner. */
+export function openSessionUserAgent(
+  row: { id: string; userAgent: string; userAgentCiphertext: string | null },
+  keyring: FieldKeyring = currentFieldKeyring(),
+): string {
+  return row.userAgentCiphertext
+    ? openField(row.userAgentCiphertext, fieldContext("account_sessions", "user_agent", row.id), keyring)
+    : row.userAgent;
+}

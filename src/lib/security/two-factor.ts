@@ -3,6 +3,8 @@ import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { accountSessions, db, pendingTwoFactorChallenges, totpRecoveryCodes, userTotp } from "@/lib/db";
 import { createOpaqueSessionToken, hashOpaqueToken, getAuthSecret, isOpaqueToken } from "@/lib/security/auth-core";
+import { sealSessionUserAgent } from "@/lib/security/record-pii";
+import { randomUUID } from "node:crypto";
 import { createRecoveryCodes, createTotpProvisioningUri, createTotpSecret, decryptTotpSecret, encryptTotpSecret, hashRecoveryCode, isTotpCounterFresh, matchingTotpCounter } from "@/lib/security/totp";
 
 export const TWO_FACTOR_COOKIE = "evora_pending_2fa";
@@ -144,7 +146,8 @@ export async function verifyPendingTwoFactor(
     if (consumed.length !== 1) return null;
     if (isOpaqueToken(previousSessionToken)) await tx.delete(accountSessions).where(eq(accountSessions.tokenHash, hashOpaqueToken(previousSessionToken)));
     await tx.delete(accountSessions).where(and(eq(accountSessions.userId, challenge.userId), lt(accountSessions.expiresAt, now)));
-    await tx.insert(accountSessions).values({ userId: challenge.userId, tokenHash: hashOpaqueToken(sessionToken), expiresAt: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000), userAgent: userAgent.slice(0, 256) });
+    const sessionId = randomUUID();
+    await tx.insert(accountSessions).values({ id: sessionId, userId: challenge.userId, tokenHash: hashOpaqueToken(sessionToken), expiresAt: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000), ...sealSessionUserAgent(sessionId, userAgent) });
     return { userId: challenge.userId, returnTo: challenge.returnTo, authMethod: challenge.authMethod as "email" | "google" };
   });
   if (!result) return null;

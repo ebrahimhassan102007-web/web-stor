@@ -122,6 +122,11 @@ export const cartItems = pgTable(
      * requires one (player id for top-ups, region code for gift cards).
      */
     inputValue: varchar("input_value", { length: 128 }),
+    /**
+     * Sealed delivery input (S-27). AAD binds the value to `cartId-productId`,
+     * the stable natural key of the line. Rows carry at most one of the two.
+     */
+    inputValueCiphertext: text("input_value_ciphertext"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -130,6 +135,7 @@ export const cartItems = pgTable(
     uniqueIndex("cart_items_cart_product_idx").on(t.cartId, t.productId),
     index("cart_items_cart_idx").on(t.cartId),
     check("cart_items_quantity_range", sql`${t.quantity} BETWEEN 1 AND 99`),
+    check("cart_items_input_sealed_exclusive", sql`${t.inputValue} IS NULL OR ${t.inputValueCiphertext} IS NULL`),
   ],
 );
 
@@ -222,11 +228,18 @@ export const orderItems = pgTable(
      */
     deliveryInfo: varchar("delivery_info", { length: 256 }),
     fulfillmentTarget: jsonb("fulfillment_target").$type<{ type: string; value: string } | null>(),
+    /** Sealed copies of the two fields above (S-27), bound to `orderId-productId`. */
+    deliveryInfoCiphertext: text("delivery_info_ciphertext"),
+    fulfillmentTargetCiphertext: text("fulfillment_target_ciphertext"),
   },
   (t) => [
     index("order_items_order_idx").on(t.orderId),
     check("order_items_quantity_range", sql`${t.quantity} BETWEEN 1 AND 99`),
     check("order_items_price_positive", sql`${t.unitPriceCents} > 0`),
+    check(
+      "order_items_fulfilment_sealed_exclusive",
+      sql`(${t.deliveryInfo} IS NULL OR ${t.deliveryInfoCiphertext} IS NULL) AND (${t.fulfillmentTarget} IS NULL OR ${t.fulfillmentTargetCiphertext} IS NULL)`,
+    ),
     check("order_items_fulfillment_target_shape", sql`${t.fulfillmentTarget} IS NULL OR (jsonb_typeof(${t.fulfillmentTarget}) = 'object' AND ${t.fulfillmentTarget} ->> 'type' IN ('player-id','region','activation-email') AND jsonb_typeof(${t.fulfillmentTarget} -> 'value') = 'string' AND length(btrim(${t.fulfillmentTarget} ->> 'value')) > 0)`),
   ],
 );
@@ -527,6 +540,8 @@ export const accountSessions = pgTable(
       .defaultNow(),
     /** Truncated user-agent for the session list UI (not an identifier). */
     userAgent: varchar("user_agent", { length: 256 }).notNull().default(""),
+    /** Sealed user-agent (S-27). The plaintext column stays '' for sealed rows. */
+    userAgentCiphertext: text("user_agent_ciphertext"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -535,6 +550,10 @@ export const accountSessions = pgTable(
     uniqueIndex("account_sessions_token_hash_idx").on(t.tokenHash),
     index("account_sessions_user_idx").on(t.userId),
     index("account_sessions_expiry_idx").on(t.expiresAt),
+    check(
+      "account_sessions_user_agent_sealed_exclusive",
+      sql`${t.userAgent} = '' OR ${t.userAgentCiphertext} IS NULL`,
+    ),
   ],
 );
 
