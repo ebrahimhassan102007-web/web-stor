@@ -148,6 +148,41 @@ Operator migration CLI only:
 `FIELD_*` variables before the new build starts, or startup validation fails.
 This was not changed on Vercel. No real secret was created, stored, or rotated.
 
+### Runtime smoke test (`SMOKE_DEPLOYMENT=1`) — database guard
+
+The post-build smoke test writes one synthetic account, a session and a cart,
+then deletes them. Before it opens any connection, `scripts/smoke-database-guard.ts`
+enforces:
+
+- `VERCEL_ENV=production` is refused outright.
+- `CHECKOUT_MODE` must be exactly `disabled` (a demo checkout creates orders and
+  wallet rows that cleanup cannot remove).
+- `DATABASE_URL` must match one `host:port/database` entry in
+  `SMOKE_DATABASE_ALLOWLIST` exactly (no wildcards, no credentials). Host is
+  case-insensitive, the database name is exact.
+- TLS is always verified (`rejectUnauthorized: true`). `sslmode=disable|allow|prefer`
+  is refused. The previous `rejectUnauthorized: false` is removed.
+
+The account is inserted through `sealUserIdentity` (no plaintext email or name).
+Cleanup deletes by id inside one transaction, including only the cart ids named in
+the run's own `evora_cart` cookies, then verifies that no listed table still
+references the account. A failed cleanup is a failed run. `orders` and
+`promo_redemptions` are guarded (they detach rather than block, so a row would
+survive silently). Wallet rows are never deleted by the smoke run: a row there
+blocks the account delete and the run fails.
+
+Preview therefore needs, in addition to the `FIELD_*` keys:
+
+- `SMOKE_DATABASE_ALLOWLIST` (names the approved target; value not recorded here)
+- `CHECKOUT_MODE=disabled`
+
+Verified locally on PostgreSQL 16.16 with TLS (`ssl=on`, self-signed CA): a trusted
+CA connects; without the CA the connection is refused. The full run returned
+`ok: true` with zero row-count change across users, carts, cart items, sessions,
+audit, threat events, orders, wallet, sellers and plaintext emails. Four refusal
+cases (checkout=demo, allowlist mismatch, production env, untrusted certificate)
+were refused before any write.
+
 ## 7. Migration plan
 
 Migrations `0012_field_level_encryption` and `0013_fulfilment_and_session_encryption`
@@ -214,3 +249,8 @@ See the final report for the actual command results. Files:
   Losing the encryption key makes sealed data unrecoverable.
 - Client JavaScript is inspectable (see §4).
 - HSTS preload is intentionally off.
+
+- Preview currently lacks the four `FIELD_*` keys, `SMOKE_DATABASE_ALLOWLIST`, and an
+  isolated database. Its `DATABASE_URL` is production-scoped and must not be reused.
+- The app pool connects without `ssl` options; TLS for the application depends on the
+  connection string. Verify this per environment before enabling it in production.

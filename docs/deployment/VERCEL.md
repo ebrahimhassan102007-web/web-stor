@@ -301,6 +301,11 @@ threaded exactly as a browser would send them. Deliberate refusals are accepted
 (`CHECKOUT_DISABLED`); an unhandled `5xx` fails the build, so a broken runtime
 can never be promoted. One compact `runtime-smoke {...}` line is printed.
 
+The smoke run refuses to start unless `CHECKOUT_MODE=disabled` and `DATABASE_URL`
+matches an exact entry in `SMOKE_DATABASE_ALLOWLIST` (names only; see
+`docs/security/S-27-FIELD-ENCRYPTION.md` §6). It also refuses `VERCEL_ENV=production`
+and verifies TLS. A Preview without these variables fails the build by design.
+
 The Supabase project created for this work, `web-stor-preview`
 (`twtdrdogzwaptbsdenst`, `us-east-1`), is **not usable from Vercel yet**: it holds
 the same schema and seed, but Supavisor has no tenant registered for it in any

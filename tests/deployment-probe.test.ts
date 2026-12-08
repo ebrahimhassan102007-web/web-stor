@@ -97,8 +97,12 @@ test("a deployment verifies its own HTTP surface after the build", () => {
   assert.match(smoke, /x-csrf-token/);
   // A deliberate refusal is not a failure; only an unhandled error is.
   assert.match(smoke, /CHECKOUT_DISABLED/);
-  // The run must delete the account it creates.
-  assert.match(smoke, /cleanup\(smokeEmail\)/);
+  // The run deletes the account and the carts it created, and a failed
+  // cleanup is a failure of the run, never a silent success.
+  assert.match(smoke, /db\.cleanup\(smokeUserId, \[\.\.\.seenCartIds\]\)/);
+  assert.match(smoke, /if \(!cleaned\.ok\) failures\.push/);
+  // Checkout must be refused before any database connection is opened.
+  assert.match(smoke, /checkCheckoutPolicy\(/);
 });
 
 test("the runtime smoke run never echoes credentials or response bodies", () => {
@@ -110,7 +114,11 @@ test("the runtime smoke run never echoes credentials or response bodies", () => 
   }
   // Only status codes and error codes leave the process.
   assert.match(smoke, /runtime-smoke \$\{JSON\.stringify/);
-  // The database helper reports success as a boolean, never a row.
-  assert.match(db, /Promise<boolean>/);
+  // The database helper reports a structured result, never a row or a URL.
+  assert.match(db, /Promise<SeedResult>/);
+  assert.match(db, /Promise<CleanupResult>/);
   assert.equal(db.includes("console.log"), false);
+  // TLS is verified: the smoke database connection never disables certificate checks.
+  assert.equal(db.includes("rejectUnauthorized: false"), false);
+  assert.match(db, /resolveSmokeDatabase\(/);
 });
