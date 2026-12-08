@@ -3,11 +3,16 @@ import Link from "next/link";
 import { InformationPage } from "@/components/information-page";
 import { getI18n } from "@/lib/i18n/server";
 import { staticPages } from "@/lib/i18n/static-pages";
+import { canonicalMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await getI18n();
   const page = staticPages[locale].contact;
-  return { title: page.title, description: page.lead };
+  return {
+    title: page.title,
+    description: page.lead,
+    ...canonicalMetadata("/contact"),
+  };
 }
 
 export default async function ContactPage() {

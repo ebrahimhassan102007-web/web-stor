@@ -5,6 +5,7 @@ import { AlertBanner, BreadcrumbNav } from "@/components/ui/marketplace";
 import { Reveal } from "@/components/reveal";
 import { getI18n } from "@/lib/i18n/server";
 import { MARKETS } from "@/lib/markets";
+import { canonicalMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
     ? {
         title: "الأسواق",
         description: "استكشف أسواق E-VORA الثمانية وتعرّف على الأقسام المتخصصة.",
+        ...canonicalMetadata("/markets"),
       }
     : {
         title: "Markets",
         description: "Explore all eight E-VORA markets and their focused categories.",
+        ...canonicalMetadata("/markets"),
       };
 }
 

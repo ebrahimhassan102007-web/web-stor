@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 // Self-hosted fonts (no external font CDN requests — privacy by default).
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
@@ -13,11 +14,18 @@ import { LocaleProvider } from "@/components/locale-provider";
 import { getI18n, getTheme } from "@/lib/i18n/server";
 import { getCategories } from "@/lib/catalog";
 import { dirFor } from "@/lib/i18n/dictionary";
+import {
+  buildWebsiteStructuredData,
+  getSiteOrigin,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale, t } = await getI18n();
   const ogLocale = locale === "ar" ? "ar_EG" : "en_US";
+  const siteOrigin = getSiteOrigin();
   return {
+    ...(siteOrigin ? { metadataBase: new URL(siteOrigin) } : {}),
     applicationName: "E-Vora",
     title: {
       default: t.meta.title,
@@ -42,10 +50,19 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [{ locale, t }, theme] = await Promise.all([getI18n(), getTheme()]);
+  const [{ locale, t }, theme, requestHeaders, categories] = await Promise.all([
+    getI18n(),
+    getTheme(),
+    headers(),
+    getCategories(),
+  ]);
   // The navigation is built from the live catalogue, so a link can never point
   // at a department that does not exist.
-  const categories = await getCategories();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  const siteOrigin = getSiteOrigin();
+  const websiteStructuredData = siteOrigin
+    ? buildWebsiteStructuredData(siteOrigin)
+    : null;
 
   return (
     <html
@@ -58,6 +75,15 @@ export default async function RootLayout({
       >
         {/* Ambient dawn light: fixed, non-interactive, GPU-only motion. */}
         <DawnStage />
+        {nonce && websiteStructuredData && (
+          <script
+            nonce={nonce}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: serializeJsonLd(websiteStructuredData),
+            }}
+          />
+        )}
         {/* Without JavaScript the scroll-reveal wrappers must stay visible. */}
         <noscript>
           <style>{`.reveal,.rise-in{opacity:1!important;transform:none!important}`}</style>

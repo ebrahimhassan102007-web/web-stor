@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getActivePublicPromos, getMarketplaceHomeSections } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
@@ -5,8 +6,20 @@ import { Reveal } from "@/components/reveal";
 import { AlertBanner, BreadcrumbNav, SectionHeader } from "@/components/ui/marketplace";
 import { formatCents } from "@/lib/money";
 import { getI18n } from "@/lib/i18n/server";
+import { canonicalMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getI18n();
+  return {
+    title: locale === "ar" ? "العروض" : "Offers",
+    description: locale === "ar"
+      ? "تصفح العروض العامة النشطة والاختيارات المميزة في كتالوج E-VORA."
+      : "Browse active public promotions and featured picks in the E-VORA catalogue.",
+    ...canonicalMetadata("/offers"),
+  };
+}
 
 export default async function OffersPage() {
   const [{ locale, t }, promos, sections] = await Promise.all([

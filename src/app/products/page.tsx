@@ -15,6 +15,7 @@ import { CompareProductsTray, RecentlyViewedShelf } from "@/components/shopper-l
 import { BreadcrumbNav, EmptyStateBox } from "@/components/ui/marketplace";
 import { getI18n } from "@/lib/i18n/server";
 import { fill, locName } from "@/lib/i18n/dictionary";
+import { canonicalMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t.meta.productsTitle,
     description: t.meta.productsDescription,
+    ...canonicalMetadata("/products"),
   };
 }
 

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { EmptyStateBox, BreadcrumbNav } from "@/components/ui/marketplace";
 import { getI18n } from "@/lib/i18n/server";
 import { getMarketBySlug } from "@/lib/markets";
+import { canonicalMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -65,8 +66,16 @@ export async function generateMetadata({
     return { title: locale === "ar" ? "السوق غير موجود" : "Market not found" };
   }
   return locale === "ar"
-    ? { title: market.nameAr, description: market.descriptionAr }
-    : { title: market.name, description: market.description };
+    ? {
+        title: market.nameAr,
+        description: market.descriptionAr,
+        ...canonicalMetadata(`/markets/${encodeURIComponent(market.slug)}`),
+      }
+    : {
+        title: market.name,
+        description: market.description,
+        ...canonicalMetadata(`/markets/${encodeURIComponent(market.slug)}`),
+      };
 }
 
 export default async function MarketDetailPage({

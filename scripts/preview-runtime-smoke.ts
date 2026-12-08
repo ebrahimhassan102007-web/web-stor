@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 const port = Number(process.env.PREVIEW_RUNTIME_PORT ?? 4317);
 const baseUrl = `http://127.0.0.1:${port}`;
 const previewOrigin = `http://localhost:${port}`;
+let currentCheck = "startup";
+
 const DATABASE_ENV_NAMES = [
   "DATABASE_URL",
   "DRIZZLE_KIT_DATABASE_URL",
@@ -113,6 +115,7 @@ async function main(): Promise<void> {
 
   try {
     await waitForServer(server);
+    currentCheck = "health";
 
     const health = await request("/api/health");
     assert.equal(health.status, 503, "Preview health must fail closed without DATABASE_URL");
@@ -120,16 +123,49 @@ async function main(): Promise<void> {
     assert.equal(healthBody.data?.database, "unavailable");
     assert.equal(healthBody.data?.environment, "preview");
 
+    currentCheck = "homepage";
     const homepage = await request("/");
     assert.equal(homepage.status, 200, "homepage remains available without a database");
     const homepageHtml = await homepage.text();
     assert.match(homepageHtml, /data-testid="home-market-hubs"/);
 
+    currentCheck = "public-market-routes";
     for (const pathname of ["/markets", "/markets/gaming"]) {
       const response = await request(pathname);
       assert.equal(response.status, 200, `${pathname} remains available without a database`);
     }
 
+    currentCheck = "sitemap";
+    const sitemap = await request("/sitemap.xml");
+    assert.equal(sitemap.status, 200, "the public sitemap remains available without a database");
+    const sitemapXml = await sitemap.text();
+    assert.ok(sitemapXml.includes(`${previewOrigin}/markets/gaming`));
+    assert.ok(!sitemapXml.includes("support-bot"), "noindex pages must stay out of the sitemap");
+    assert.ok(!sitemapXml.includes("/account") && !sitemapXml.includes("/checkout"));
+
+    currentCheck = "robots";
+    const robots = await request("/robots.txt");
+    assert.equal(robots.status, 200, "robots.txt remains available without a database");
+    const robotsText = await robots.text();
+    assert.ok(robotsText.includes(`Sitemap: ${previewOrigin}/sitemap.xml`));
+
+    currentCheck = "product-jsonld";
+    const product = await request("/products/chatgpt-pro-1mo");
+    assert.equal(product.status, 200, "a read-only preview product page remains renderable");
+    const productHtml = await product.text();
+    const cspNonce = /'nonce-([^']+)'/.exec(product.headers.get("content-security-policy") ?? "")?.[1];
+    assert.ok(cspNonce, "the page response includes its per-request CSP nonce");
+    assert.ok(productHtml.includes(`nonce="${cspNonce}"`), "JSON-LD scripts carry the CSP nonce");
+    const structuredData = [...productHtml.matchAll(
+      /<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+    )].map((match) => JSON.parse(match[1] ?? "null") as Record<string, unknown>);
+    const productStructuredData = structuredData.find((value) => value["@type"] === "Product");
+    assert.ok(productStructuredData, "the product page emits Product JSON-LD");
+    assert.ok(structuredData.some((value) => value["@type"] === "BreadcrumbList"));
+    assert.ok(!("offers" in productStructuredData));
+    assert.ok(!("aggregateRating" in productStructuredData));
+
+    currentCheck = "preview-write-blocks";
     const blockedRequests = [
       ["POST", "/api/auth/email/register"],
       ["GET", "/api/auth/google/start"],
@@ -157,6 +193,6 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   const name = error instanceof Error ? error.name : "UnknownError";
-  console.error(`preview-runtime-smoke failed (${name})`);
+  console.error(`preview-runtime-smoke failed (${name}, stage=${currentCheck})`);
   process.exitCode = 1;
 });

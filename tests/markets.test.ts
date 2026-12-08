@@ -84,7 +84,9 @@ test("homepage, header, footer and sitemap expose the market directory while pre
   assert.match(home, /getCategoriesWithCounts/);
   assert.match(header, /href: "\/markets"/);
   assert.match(footer, /href="\/markets"/);
-  assert.match(sitemap, /MARKETS\.map\(\(market\) => `\/markets\/\$\{market\.slug\}`\)/);
+  assert.match(sitemap, /MARKETS\.map\(\(market\) => market\.slug\)/);
+  assert.match(sitemap, /getPublicProductSlugs/);
+  assert.match(sitemap, /buildPublicSitemap/);
   assert.match(home, /getMarketplaceHomeSections/);
   assert.match(home, /RecentlyViewedShelf/);
 });

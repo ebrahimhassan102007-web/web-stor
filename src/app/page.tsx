@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -14,8 +15,13 @@ import { Reveal } from "@/components/reveal";
 import { getI18n } from "@/lib/i18n/server";
 import { locName } from "@/lib/i18n/dictionary";
 import { MARKETS } from "@/lib/markets";
+import { canonicalMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export function generateMetadata(): Metadata {
+  return canonicalMetadata("/");
+}
 
 /**
  * Hero entrance step. The CSS (`@keyframes evora-hero-in`) turns the index into

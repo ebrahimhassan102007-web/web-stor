@@ -149,12 +149,24 @@ test("S-28: the Node runtime is pinned to the major CI uses", () => {
 /* 3. A build never touches PostgreSQL                                 */
 /* ------------------------------------------------------------------ */
 
-test("S-28: statically prerendered routes import no database code", () => {
-  for (const route of ["src/app/sitemap.ts", "src/app/robots.ts", "src/app/manifest.ts"]) {
+test("S-28: build-time metadata stays DB-free and the public sitemap reads only at request time", () => {
+  for (const route of ["src/app/robots.ts", "src/app/manifest.ts"]) {
     const file = source(route);
     assert.doesNotMatch(file, /from "@\/lib\/db|from "\.\.\/lib\/db|from "\.\.\/\.\.\/lib\/db/, `${route} must stay DB-free`);
     assert.doesNotMatch(file, /from "@\/lib\/catalog"/, `${route} must not read the catalogue at build time`);
   }
+
+  const sitemap = source("src/app/sitemap.ts");
+  assert.match(sitemap, /export const dynamic = "force-dynamic"/);
+  assert.match(sitemap, /getPublicProductSlugs/);
+  const catalog = source("src/lib/catalog.ts");
+  const sitemapCatalogRead = catalog.slice(
+    catalog.indexOf("export async function getPublicProductSlugs"),
+    catalog.indexOf("export async function getCategoriesWithCounts"),
+  );
+  assert.match(sitemapCatalogRead, /\.select\(/);
+  assert.doesNotMatch(sitemapCatalogRead, /\.insert\(|\.update\(|\.delete\(|\.transaction\(/);
+
   // Data pages must stay dynamic so they are rendered per request, not at build.
   for (const route of ["src/app/page.tsx", "src/app/products/page.tsx", "src/app/offers/page.tsx"]) {
     assert.match(source(route), /export const dynamic = "force-dynamic"/, `${route} must stay force-dynamic`);
