@@ -207,6 +207,11 @@ export function AddToCart({
       )}
 
       <div className="space-y-2">
+        {/* Announces the add-to-cart state to screen readers; the visible label
+            alone changes silently. Errors keep their own role="alert" below. */}
+        <span role="status" aria-live="polite" className="sr-only">
+          {state === "busy" ? t.add.adding : state === "added" ? t.add.added : ""}
+        </span>
         <button
           type="button"
           onClick={() => void add(false)}
