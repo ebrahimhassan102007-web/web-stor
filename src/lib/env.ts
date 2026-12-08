@@ -67,8 +67,15 @@ export function validateEnv(env: EnvLike = process.env): string[] {
   if (origin) {
     try {
       const url = new URL(origin);
-      if (url.pathname !== "/" && url.pathname !== "") {
-        errors.push("APP_ORIGIN must be an origin without a path");
+      if (
+        url.username ||
+        url.password ||
+        (url.pathname !== "/" && url.pathname !== "") ||
+        url.search ||
+        url.hash ||
+        !["http:", "https:"].includes(url.protocol)
+      ) {
+        errors.push("APP_ORIGIN must be an HTTP(S) origin without credentials, path, query or fragment");
       }
       if (isProd && url.protocol !== "https:" && url.hostname !== "localhost") {
         errors.push("APP_ORIGIN must use https in production");
