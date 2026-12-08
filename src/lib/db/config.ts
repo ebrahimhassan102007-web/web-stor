@@ -26,6 +26,8 @@ import { X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 import { hasWhitespaceOrControl, isLoopbackHost } from "./test-database";
 
+export { isLoopbackHost };
+
 export const DATABASE_CA_CERT_ENV = "DATABASE_CA_CERT";
 
 export type DatabaseConfigEnv = {
@@ -220,7 +222,7 @@ export function resolveDatabaseConnectionConfig(
   if (!loopback) {
     if (!ca) {
       throw new Error(
-        `${DATABASE_CA_CERT_ENV} must be configured with a valid PEM CA certificate for non-loopback PostgreSQL connections`,
+        `${DATABASE_CA_CERT_ENV} is required with a valid PEM CA certificate for non-loopback PostgreSQL connections`,
       );
     }
     const tlsOptions: DatabaseTlsOptions = {

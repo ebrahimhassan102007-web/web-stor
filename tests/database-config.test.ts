@@ -9,6 +9,7 @@ import tls from "node:tls";
 import { Client, Pool } from "pg";
 import {
   assertDatabaseConfigured,
+  isLoopbackHost,
   parseDatabaseCaCert,
   resolveDatabaseConnectionConfig,
 } from "../src/lib/db/config";
@@ -277,6 +278,58 @@ test.after(() => {
   }
 });
 
+test("loopback and IP classification audit matches the required 13-row matrix", () => {
+  const matrix: ReadonlyArray<{ host: string; expectedLoopback: boolean; urlHost?: string }> = [
+    { host: "localhost", expectedLoopback: true },
+    { host: "localhost.", expectedLoopback: true },
+    { host: "127.0.0.1", expectedLoopback: true },
+    { host: "127.255.255.255", expectedLoopback: true },
+    { host: "::1", expectedLoopback: true, urlHost: "[::1]" },
+    { host: "0.0.0.0", expectedLoopback: false },
+    { host: "::", expectedLoopback: false, urlHost: "[::]" },
+    { host: "10.0.0.1", expectedLoopback: false },
+    { host: "172.16.0.1", expectedLoopback: false },
+    { host: "192.168.1.1", expectedLoopback: false },
+    { host: "169.254.1.1", expectedLoopback: false },
+    { host: "fe80::1", expectedLoopback: false, urlHost: "[fe80::1]" },
+    { host: "db.example.com", expectedLoopback: false },
+  ];
+
+  for (const row of matrix) {
+    assert.equal(
+      isLoopbackHost(row.host),
+      row.expectedLoopback,
+      `isLoopbackHost(${row.host}) expected ${row.expectedLoopback}`,
+    );
+
+    const urlHost = row.urlHost ?? row.host;
+    const url = `postgresql://user:secret@${urlHost}:5432/evora`;
+
+    if (row.expectedLoopback) {
+      const cfg = resolveDatabaseConnectionConfig({ DATABASE_URL: url });
+      assert.equal(cfg.isLoopback, true, row.host);
+      assert.equal(cfg.ssl, false, row.host);
+    } else {
+      assert.throws(
+        () => resolveDatabaseConnectionConfig({ DATABASE_URL: url }),
+        /CA.*required|required.*CA/i,
+        `missing CA must fail closed for ${row.host}`,
+      );
+      const withCa = resolveDatabaseConnectionConfig({
+        DATABASE_URL: url,
+        DATABASE_CA_CERT: fixtures.caCert,
+      });
+      assert.equal(withCa.isLoopback, false, row.host);
+      assert.notEqual(withCa.ssl, false, row.host);
+      if (withCa.ssl !== false) {
+        assert.equal(withCa.ssl.rejectUnauthorized, true, row.host);
+        assert.equal(withCa.ssl.ca, fixtures.caCert.trim(), row.host);
+        assert.equal("checkServerIdentity" in withCa.ssl, false, row.host);
+      }
+    }
+  }
+});
+
 test("remote PostgreSQL hosts fail closed when DATABASE_CA_CERT is missing", () => {
   for (const host of [
     "db.example.invalid",
@@ -427,6 +480,81 @@ test("loopback development targets explicitly disable TLS only when no CA is set
   });
   assert.equal(withCa.isLoopback, true);
   assert.notEqual(withCa.ssl, false);
+});
+
+test("SSL URL override rejection covers scenarios A through G", () => {
+  const scenarios: ReadonlyArray<{
+    name: string;
+    query: string;
+    strippedKeys: readonly string[];
+  }> = [
+    {
+      name: "A: sslmode=verify-full",
+      query: "sslmode=verify-full",
+      strippedKeys: ["sslmode"],
+    },
+    {
+      name: "B: sslmode=no-verify",
+      query: "sslmode=no-verify",
+      strippedKeys: ["sslmode"],
+    },
+    {
+      name: "C: sslrootcert=/tmp/evil8.pem",
+      query: "sslrootcert=/tmp/evil8.pem",
+      strippedKeys: ["sslrootcert"],
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const config = resolveDatabaseConnectionConfig({
+      DATABASE_URL: `postgresql://u:p@db.example.invalid:5432/evora?${scenario.query}&application_name=evora`,
+      DATABASE_CA_CERT: fixtures.caCert,
+    });
+    assert.notEqual(config.ssl, false, scenario.name);
+    if (config.ssl === false) return;
+
+    assert.equal(config.ssl.rejectUnauthorized, true, scenario.name);
+    assert.equal(config.ssl.ca, fixtures.caCert.trim(), scenario.name);
+    assert.equal("checkServerIdentity" in config.ssl, false, scenario.name);
+
+    const parsed = new URL(config.connectionString);
+    for (const key of scenario.strippedKeys) {
+      assert.equal(parsed.searchParams.has(key), false, `${scenario.name}: ${key}`);
+    }
+    assert.equal(parsed.searchParams.get("application_name"), "evora", scenario.name);
+
+    const client = new Client({
+      connectionString: config.connectionString,
+      ssl: config.ssl,
+    });
+    const sslParam = (
+      client as unknown as {
+        connectionParameters: { ssl: Record<string, unknown> };
+      }
+    ).connectionParameters.ssl;
+    assert.equal(sslParam.rejectUnauthorized, true, scenario.name);
+    assert.equal(sslParam.ca, config.ssl.ca, scenario.name);
+    assert.equal(sslParam.checkServerIdentity, undefined, scenario.name);
+  }
+
+  for (const badQuery of [
+    "host=attacker.example.com", // D
+    "hostaddr=1.2.3.4", // E
+    "hostaddr_replica=5.6.7.8", // F
+    "Host=attacker.example.com", // G
+    "HostAddr=1.2.3.4", // G
+    "HoStAdDr_RePlIcA=5.6.7.8", // G
+  ]) {
+    assert.throws(
+      () =>
+        resolveDatabaseConnectionConfig({
+          DATABASE_URL: `postgresql://u:p@db.example.invalid:5432/evora?${badQuery}`,
+          DATABASE_CA_CERT: fixtures.caCert,
+        }),
+      /host override/,
+      `expected rejection for ${badQuery}`,
+    );
+  }
 });
 
 test("remote host overrides remain rejected", () => {
