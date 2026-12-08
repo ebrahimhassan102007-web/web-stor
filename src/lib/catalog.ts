@@ -2,7 +2,7 @@ import "server-only";
 import { db, categories, products, orders, promoCodes } from "@/lib/db";
 import type { Category, Product } from "@/lib/db/schema";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/db/seed-data";
-import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { productQuerySchema, slugSchema, orderNumberSchema } from "@/lib/validation";
 import { PUBLIC_PRODUCT_VISIBILITY } from "@/lib/marketplace/product-visibility";
 
@@ -97,8 +97,22 @@ const PREVIEW_ONLY_PRODUCT_SLUGS = new Set([
  * read-only and never inserted into the database or accepted by checkout.
  */
 async function getPreviewOnlyRows(existingSlugs: string[] = []) {
-
   const existing = new Set(existingSlugs);
+  const missingSlugs = Array.from(PREVIEW_ONLY_PRODUCT_SLUGS).filter(
+    (slug) => !existing.has(slug),
+  );
+  if (missingSlugs.length === 0) return [];
+
+  // Never resurrect an unpublished or non-approved real listing as a synthetic showcase item.
+  const existingRows = await db
+    .select({ slug: products.slug })
+    .from(products)
+    .where(inArray(products.slug, missingSlugs));
+  for (const row of existingRows) existing.add(row.slug);
+
+  const remainingSlugs = missingSlugs.filter((slug) => !existing.has(slug));
+  if (remainingSlugs.length === 0) return [];
+
   const categoriesInDb = await db.select().from(categories);
   return previewProducts
     .filter((product) => PREVIEW_ONLY_PRODUCT_SLUGS.has(product.slug) && !existing.has(product.slug))

@@ -219,6 +219,19 @@ test("S-17: production env validation fails fast on weak/partial configuration",
   assert.deepEqual(validateEnv({ NODE_ENV: "development" }), []);
 });
 
+test("runtime origin validation rejects credentials, query, fragment and non-HTTP schemes", () => {
+  for (const origin of [
+    "https://user:password@shop.example.com",
+    "https://shop.example.com/?next=evil",
+    "https://shop.example.com/#fragment",
+    "https://shop.example.com/path",
+    "ftp://localhost/",
+  ]) {
+    const errors = validateEnv({ NODE_ENV: "production", APP_ORIGIN: origin });
+    assert.ok(errors.some((error) => error.includes("APP_ORIGIN")), origin);
+  }
+});
+
 test("P0-1: drawer is portalled outside the blurred header with focus/scroll management", () => {
   const header = readFileSync("src/components/header.tsx", "utf8");
   assert.match(header, /createPortal\(drawer, document\.body\)/);
