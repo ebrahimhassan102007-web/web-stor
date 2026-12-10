@@ -95,6 +95,34 @@ export default function Home() {
           </span>
         </div>
 
+        <section className="hq-stage hq-campus" aria-label="مقر E-VORA ثلاثي الأبعاد — خريطة الأقسام">
+          <div className="hq-copy">
+            <span className="stage-kicker">E‑VORA · VIRTUAL HEADQUARTERS</span>
+            <h2>مقر الشركة — جولة بين الأقسام</h2>
+            <p>مبنى ثلاثي الأبعاد بمنظور علوي مائل، وكل غرفة تمثل قسمًا مستقلًا في الشركة</p>
+            <div className="stage-chips"><span>12 غرفة / قسم</span><span>منظور 3D متساوي القياس</span><span>وضع آمن</span></div>
+          </div>
+          <div className="campus-viewport">
+            <div className="campus-floor">
+              <div className="campus-grid" aria-label="خريطة أقسام المقر">
+                {DEPARTMENTS.map((department, index) => (
+                  <a className={`campus-room room-${index + 1} ${department.tone}`}
+                    href={`#${departmentAnchor(department.slug)}`} key={department.slug}
+                    title={`افتح قسم ${department.name}`}>
+                    <span className="room-desk" aria-hidden="true" />
+                    <b>{department.name}</b>
+                    <small>{department.status}</small>
+                  </a>
+                ))}
+                <div className="campus-lobby"><b>E‑VORA</b><span>الاستقبال والممر الرئيسي</span></div>
+                <div className="campus-garden garden-one" aria-hidden="true" />
+                <div className="campus-garden garden-two" aria-hidden="true" />
+              </div>
+            </div>
+          </div>
+          <div className="scene-caption"><span className="caption-dot" /> اضغط على أي غرفة للانتقال إلى القسم — تصور مكاني، وليس تشغيلًا فعليًا للوكلاء</div>
+        </section>
+
         <div className="stats" aria-label="مؤشرات التأسيس">
           <a className="stat" href="#departments">
             <small>الأقسام المعرفة</small>
